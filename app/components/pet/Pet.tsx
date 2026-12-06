@@ -1,14 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import CapybaraSprite, { CAPY_FEET_Y, CAPY_H, CAPY_SCRUFF, CAPY_W, CapybaraEgg, CapybaraEggShell, EGG_W } from "./CapybaraSprite";
-import CrocodileSprite, { CROC_H, CROC_W } from "./CrocodileSprite";
+import CrocodileSprite, { CROC_H, CROC_W } from "../CrocodileSprite";
+import PetSprite, { EGG_W, PET_FEET_Y, PET_H, PET_W, PetEgg, PetEggShell } from "./PetSprite";
 import PetPanel, { PetAction } from "./PetPanel";
-import { DaySchedule, isLessonNow } from "../lib/schedule";
-import { subjectIcon } from "../lib/subjectIcons";
-import { PetChange, PetState, petGrowth, petIsSad, petNeed, usePet } from "../lib/usePet";
+import PetPicker from "./PetPicker";
+import { ANIMAL_BY_ID } from "./animals";
+import { AnimalId, AnimalSpec } from "./types";
+import { DaySchedule, isLessonNow } from "../../lib/schedule";
+import { subjectIcon } from "../../lib/subjectIcons";
+import { PetChange, PetState, petGrowth, petIsSad, petNeed, usePet } from "../../lib/usePet";
 
-/** Настрої, які капібара вибирає сама */
+/** Настрої, які тваринка вибирає сама */
 type AutoMood = "walk" | "sleep" | "eat" | "chase" | "seek" | "tangerine" | "poop" | "bath" | "hop" | "butterfly" | "think" | "sneeze" | "stargaze";
 /** carried — у руці, fall — падає після того, як відпустили, study — сидить на уроці */
 type Mood = AutoMood | "carried" | "fall" | "study";
@@ -16,12 +19,12 @@ type Mood = AutoMood | "carried" | "fall" | "study";
 const FLOOR_GAP = 10;
 const PET_SPEED = 38;
 const PET_CHASE_SPEED = 135;
-/** Сумна капібара плентається повільніше */
+/** Сумна тваринка плентається повільніше */
 const SAD_SPEED_FACTOR = 0.6;
 
 const GAME_CAPY_SPEED = 250;
 const GAME_CAPY_MAX_SPEED = 470;
-const FRUIT_BOOST = 22; // кожна зібрана мандаринка додає капібарі стільки px/s
+const FRUIT_BOOST = 22; // кожна зібрана мандаринка додає тваринці стільки px/s
 const CROC_START_SPEED = 145;
 const CROC_RAMP = 6; // на скільки px/s крокодил прискорюється за кожну секунду гри
 const CROC_MAX_SPEED = 430;
@@ -44,9 +47,6 @@ const FRUIT_TICK = 700;
 const FRUIT_SPAWN_CHANCE = 0.6;
 const COLLECT_DISTANCE = 45;
 
-/** Де в спрайті рот, якщо морда праворуч: ним капібара бере мандаринку */
-const MOUTH_X = 86;
-
 const MAX_POOPS = 6;
 const POOP_LIFETIME = 18000;
 const LESSON_CHECK_MS = 5000;
@@ -56,10 +56,10 @@ const BEST_FRUIT_KEY = "capybaraBestFruit";
 /** Скільки пікселів треба протягнути, щоб це було перетягування, а не клік-погладжування */
 const DRAG_THRESHOLD = 5;
 const GRAVITY = 2400;
-/** Швидше за це капібара ще раз підскакує від підлоги */
+/** Швидше за це тваринка ще раз підскакує від підлоги */
 const BOUNCE_MIN_SPEED = 260;
 const BOUNCE = 0.32;
-const MAX_SWING = 28; // градусів: наскільки капібару заносить у руці
+const MAX_SWING = 28; // градусів: наскільки тваринку заносить у руці
 /** На неточному уроці посидить стільки й зістрибне */
 const WRONG_LESSON_MS: [number, number] = [15000, 20000];
 const STUDY_TICK_MS = 60_000;
@@ -67,15 +67,21 @@ const PETTED_MS = 1200;
 /** Прокинеться сама, коли енергія відновиться до цього рівня */
 const RESTED_ENERGY = 95;
 
-/** Щойно вилуплена капібарка вдвічі менша за дорослу і доростає за тиждень */
+/** Щойно вилуплена тваринка вдвічі менша за дорослу і доростає за тиждень */
 const BABY_SIZE = 0.5;
 const HATCH_MS = 1100;
 const SHELL_MS = 6000;
 const BORN_MS = 900;
-/** Зріст рахується від лінії лап: так маленька капібара стоїть на тій самій підлозі */
-const FEET_ORIGIN = `50% ${(CAPY_FEET_Y / CAPY_H) * 100}%`;
-/** Скільки пікселів від верху спрайта до маківки дорослої капібари */
-const HEAD_TOP = 8;
+/** Зріст рахується від лінії лап: так маленька тваринка стоїть на тій самій підлозі */
+const FEET_ORIGIN = `50% ${(PET_FEET_Y / PET_H) * 100}%`;
+/** Підказки над головою розставлені під маківку на цій висоті */
+const BUBBLE_HEAD_TOP = 8;
+
+/** На скільки пікселів зсунути підказки, щоб вони сиділи над маківкою саме цієї тваринки цього зросту */
+const bubbleShift = (animal: AnimalSpec, size: number) => {
+  const headTop = animal.crown.y + 3.6;
+  return PET_FEET_Y - (PET_FEET_Y - headTop) * size - BUBBLE_HEAD_TOP;
+};
 
 const DURATION: Record<AutoMood, [number, number]> = {
   walk: [3500, 7000],
@@ -123,12 +129,12 @@ const MOOD_REWARD: Partial<Record<AutoMood, PetChange>> = {
   stargaze: { joy: 4 },
 };
 
-/** Під час цих настроїв капібара зайнята, і догляд з панелі почекає */
+/** Під час цих настроїв тваринка зайнята, і догляд з панелі почекає */
 const BUSY_MOODS = new Set<Mood>(["carried", "fall", "study"]);
 /** А під час цих вона не сумує на виду: зайнята приємним */
 const CHEERFUL_MOODS = new Set<Mood>(["bath", "eat", "tangerine", "hop", "chase", "study", "carried", "fall", "poop", "sleep"]);
 
-// Про що мріє капібара в бульбашці думок
+// Про що мріє тваринка в бульбашці думок
 const THOUGHTS = ["🍊", "🍉", "🪐", "⭐", "📚", "🛁", "🐊", "🌈", "🍎", "💤"];
 
 interface Poop {
@@ -145,7 +151,7 @@ interface Fruit {
 
 interface Perch {
   el: HTMLElement;
-  /** Чи урок іде саме зараз: тільки тоді капібара набирається знань */
+  /** Чи урок іде саме зараз: тільки тоді тваринка набирається знань */
   now: boolean;
   icon: string;
 }
@@ -153,7 +159,7 @@ interface Perch {
 const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
-/** Наступний настрій. Чого капібарі бракує, того вона й шукає частіше */
+/** Наступний настрій. Чого тваринці бракує, того вона й шукає частіше */
 const pickMood = (current: Mood, pet: PetState | null) => {
   const pool = [...MOOD_POOL];
   if (pet) {
@@ -178,7 +184,11 @@ function Tangerine() {
   );
 }
 
-export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[] }) {
+/**
+ * Тваринка-тамагочі: гуляє внизу екрана, втікає від крокодила, сідає на урок.
+ * Вигляд бере з опису тваринки, поведінка однакова для всіх
+ */
+export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const [mood, setMood] = useState<Mood>("walk");
   const [gameOn, setGameOn] = useState(false);
   const [lessonNow, setLessonNow] = useState(false);
@@ -200,8 +210,9 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
   const [hatching, setHatching] = useState(false);
   const [justHatched, setJustHatched] = useState(false);
   const [shellX, setShellX] = useState<number | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  const { pet, change, hatch, setPanelOpen } = usePet({ paused: lessonNow, sleeping: mood === "sleep" && !gameOn, poops: poops.length });
+  const { pet, animalId, pets, panelOpen: savedPanelOpen, change, hatch, choose, setPanelOpen } = usePet({ paused: lessonNow, sleeping: mood === "sleep" && !gameOn, poops: poops.length });
 
   const capyRef = useRef<HTMLDivElement>(null);
   const swingRef = useRef<HTMLDivElement>(null);
@@ -239,6 +250,8 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
   /** Вклали спати з панелі: спить, поки не відновить енергію або поки не розбудять */
   const bedtime = useRef(false);
 
+  const animal = ANIMAL_BY_ID[animalId];
+  const animalRef = useRef(animal);
   const egg = pet !== null && pet.bornAt === null;
   const growth = petGrowth(pet);
   const size = BABY_SIZE + (1 - BABY_SIZE) * growth;
@@ -261,19 +274,24 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
   }, [size]);
 
   useEffect(() => {
+    animalRef.current = animal;
+  }, [animal]);
+
+  useEffect(() => {
     tangerineRef.current = tangerine;
   }, [tangerine]);
 
-  const floorY = () => window.innerHeight - CAPY_H - FLOOR_GAP;
+  const floorY = () => window.innerHeight - PET_H - FLOOR_GAP;
 
   /**
    * Загривок у координатах обгортки. Спрайт масштабується від лінії лап,
-   * тож у маленької капібари загривок нижче й ближче до центру
+   * тож у маленької тваринки загривок нижче й ближче до центру
    */
   const scruffPoint = () => {
     const s = sizeRef.current;
-    const x = CAPY_W / 2 + (CAPY_SCRUFF.x - CAPY_W / 2) * s;
-    return { x: capyDir.current > 0 ? x : CAPY_W - x, y: CAPY_FEET_Y - (CAPY_FEET_Y - CAPY_SCRUFF.y) * s };
+    const { scruff } = animalRef.current;
+    const x = PET_W / 2 + (scruff.x - PET_W / 2) * s;
+    return { x: capyDir.current > 0 ? x : PET_W - x, y: PET_FEET_Y - (PET_FEET_Y - scruff.y) * s };
   };
 
   /**
@@ -288,9 +306,9 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     if (paintedDir.current !== capyDir.current) {
       paintedDir.current = capyDir.current;
       if (turn && !reduceMotionRef.current) {
-        turn.classList.remove("capybara-turn");
+        turn.classList.remove("pet-turn");
         void turn.offsetWidth; // перезапуск анімації
-        turn.classList.add("capybara-turn");
+        turn.classList.add("pet-turn");
       }
     }
   }, []);
@@ -307,7 +325,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     syncGame();
     noGame.addEventListener("change", syncGame);
 
-    capyPos.current = { x: Math.random() * Math.max(0, window.innerWidth - CAPY_W), y: floorY() };
+    capyPos.current = { x: Math.random() * Math.max(0, window.innerWidth - PET_W), y: floorY() };
     crocPos.current = { x: -CROC_W, y: floorY() };
     pointer.current = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     // Яйце лежить посередині підлоги, подалі від панелі в лівому куті
@@ -376,8 +394,8 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     }
     const rect = seat.el.getBoundingClientRect();
     capyPos.current = {
-      x: clamp(rect.right - CAPY_W + 6, 0, Math.max(0, window.innerWidth - CAPY_W)),
-      y: rect.top - CAPY_FEET_Y + 1,
+      x: clamp(rect.right - PET_W + 6, 0, Math.max(0, window.innerWidth - PET_W)),
+      y: rect.top - PET_FEET_Y + 1,
     };
     paintCapy();
   }, [paintCapy, startFall]);
@@ -413,7 +431,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
       if (crocFaceRef.current) crocFaceRef.current.style.transform = `scaleX(${crocDir.current}) rotate(${crocTilt.current}rad)`;
     };
 
-    // У руці капібару заносить у бік, протилежний рухові, і вона погойдується за загривок
+    // У руці тваринку заносить у бік, протилежний рухові, і вона погойдується за загривок
     const paintSwing = (delta: number) => {
       const carried = moodRef.current === "carried";
       const target = carried ? clamp(carryVel.current * 0.03, -MAX_SWING, MAX_SWING) : 0;
@@ -432,18 +450,18 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
       const delta = Math.min(50, time - last) / 1000;
       last = time;
 
-      const maxX = Math.max(0, window.innerWidth - CAPY_W);
+      const maxX = Math.max(0, window.innerWidth - PET_W);
       const capy = capyPos.current;
 
       if (gameOn) {
-        const maxY = Math.max(0, window.innerHeight - CAPY_H);
-        const targetX = clamp(pointer.current.x - CAPY_W / 2, 0, maxX);
-        const targetY = clamp(pointer.current.y - CAPY_H / 2, 0, maxY);
+        const maxY = Math.max(0, window.innerHeight - PET_H);
+        const targetX = clamp(pointer.current.x - PET_W / 2, 0, maxX);
+        const targetY = clamp(pointer.current.y - PET_H / 2, 0, maxY);
         const dx = targetX - capy.x;
         const dy = targetY - capy.y;
         const gap = Math.hypot(dx, dy);
 
-        // Кожна зібрана мандаринка робить капібару швидшою
+        // Кожна зібрана мандаринка робить тваринку швидшою
         const capySpeed = Math.min(GAME_CAPY_MAX_SPEED, GAME_CAPY_SPEED + collectedRef.current * FRUIT_BOOST);
 
         if (gap > 0.5) {
@@ -454,8 +472,8 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
         }
 
         // Збір мандаринок
-        const capyCx = capy.x + CAPY_W / 2;
-        const capyCy = capy.y + CAPY_H / 2;
+        const capyCx = capy.x + PET_W / 2;
+        const capyCy = capy.y + PET_H / 2;
         const eaten = fruitRef.current.filter((item) => Math.hypot(capyCx - (item.x + FRUIT_W / 2), capyCy - (item.y + FRUIT_H / 2)) < COLLECT_DISTANCE);
 
         if (eaten.length > 0) {
@@ -484,7 +502,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
 
         if (chase > 0.5) {
           // Не повертає миттєво, а плавно доводить швидкість до бажаної:
-          // різкий маневр капібари дає кілька кроків фори
+          // різкий маневр тваринки дає кілька кроків фори
           const vel = crocVel.current;
           const turn = Math.min(1, CROC_TURN * delta);
           vel.x += ((cdx / chase) * crocSpeed - vel.x) * turn;
@@ -543,7 +561,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
               capyDir.current = -1;
             }
           } else if (current === "chase") {
-            const target = clamp(pointer.current.x - CAPY_W / 2, 0, maxX);
+            const target = clamp(pointer.current.x - PET_W / 2, 0, maxX);
             const dx = target - capy.x;
             if (Math.abs(dx) > 1) {
               capyDir.current = dx > 0 ? 1 : -1;
@@ -552,9 +570,9 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
           } else if (current === "seek" && tangerineRef.current !== null) {
             // Підходить так, щоб мандаринка опинилася під ротом, а не під животом
             const fruitX = tangerineRef.current + FRUIT_W / 2;
-            const dir = fruitX > capy.x + CAPY_W / 2 ? 1 : -1;
-            const mouth = CAPY_W / 2 + (MOUTH_X - CAPY_W / 2) * sizeRef.current;
-            const target = clamp(fruitX - (dir > 0 ? mouth : CAPY_W - mouth), 0, maxX);
+            const dir = fruitX > capy.x + PET_W / 2 ? 1 : -1;
+            const mouth = PET_W / 2 + (animalRef.current.mouth.x - PET_W / 2) * sizeRef.current;
+            const target = clamp(fruitX - (dir > 0 ? mouth : PET_W - mouth), 0, maxX);
             const dx = target - capy.x;
             if (Math.abs(dx) > 2) {
               capyDir.current = dx > 0 ? 1 : -1;
@@ -581,7 +599,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
 
   // Під час уроку гра недоступна: setState з тим самим значенням React відкидає,
   // тому щоп'ятисекундна перевірка не викликає лишніх перемальовувань.
-  // Коли урок скінчився, капібара зістрибує з парти
+  // Коли урок скінчився, тваринка зістрибує з парти
   useEffect(() => {
     const check = () => {
       const now = isLessonNow(scheduleData, new Date());
@@ -603,7 +621,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
   }, [lessonNow, gameAvailable, gameOn]);
 
   // Настрій змінюється сам, поки гра не увімкнена. Завершений настрій годує тамагочі.
-  // Поки капібара в яйці, нічого не відбувається
+  // Поки тваринка в яйці, нічого не відбувається
   useEffect(() => {
     if (egg || gameOn || reduceMotion || !(mood in DURATION)) return;
     if (mood === "sleep" && bedtime.current) return;
@@ -655,7 +673,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     };
   }, [mood, placeOnPerch, startFall, change]);
 
-  // Мандаринка на підлозі живе лише поки капібара по неї йде або її їсть
+  // Мандаринка на підлозі живе лише поки тваринка по неї йде або її їсть
   useEffect(() => {
     if (gameOn) return;
     if (mood === "seek") {
@@ -694,12 +712,12 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     return () => clearInterval(tick);
   }, [gameOn]);
 
-  // Купка з'являється не одразу, а трохи згодом позаду капібари, і потім тане
+  // Купка з'являється не одразу, а трохи згодом позаду тваринки, і потім тане
   useEffect(() => {
     if (mood !== "poop" || gameOn) return;
     const drop = setTimeout(() => {
       const id = ++poopId.current;
-      const x = capyPos.current.x + CAPY_W / 2 - capyDir.current * 32 * sizeRef.current - 7;
+      const x = capyPos.current.x + PET_W / 2 - capyDir.current * 32 * sizeRef.current - 7;
       setPoops((current) => [...current, { id, x }].slice(-MAX_POOPS));
       setTimeout(() => setPoops((current) => current.filter((poop) => poop.id !== id)), POOP_LIFETIME);
     }, 900);
@@ -721,9 +739,9 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     setTimeout(() => setHearts((current) => current.filter((heart) => heart !== id)), PETTED_MS);
   };
 
-  /** Урок під точкою відпускання: під курсором або під лапами капібари */
+  /** Урок під точкою відпускання: під курсором або під лапами тваринки */
   const findLesson = (clientX: number, clientY: number) => {
-    const feet = { x: capyPos.current.x + CAPY_W / 2, y: capyPos.current.y + CAPY_FEET_Y };
+    const feet = { x: capyPos.current.x + PET_W / 2, y: capyPos.current.y + PET_FEET_Y };
     for (const [x, y] of [
       [clientX, clientY],
       [feet.x, feet.y],
@@ -760,7 +778,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
 
       const scruff = scruffPoint();
       capyPos.current = {
-        x: clamp(e.clientX - scruff.x, 0, Math.max(0, window.innerWidth - CAPY_W)),
+        x: clamp(e.clientX - scruff.x, 0, Math.max(0, window.innerWidth - PET_W)),
         y: clamp(e.clientY - scruff.y, 0, floorY()),
       };
 
@@ -792,13 +810,13 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     window.addEventListener("pointercancel", finish);
   };
 
-  /** Клік по яйцю: тріщина, трясіння, і з шкаралупи вискакує капібарка */
+  /** Клік по яйцю: тріщина, трясіння, і з шкаралупи вискакує тваринка */
   const handleHatch = () => {
     if (hatching || !egg) return;
     setHatching(true);
     setTimeout(
       () => {
-        capyPos.current = { x: clamp(eggX + EGG_W / 2 - CAPY_W / 2, 0, Math.max(0, window.innerWidth - CAPY_W)), y: floorY() };
+        capyPos.current = { x: clamp(eggX + EGG_W / 2 - PET_W / 2, 0, Math.max(0, window.innerWidth - PET_W)), y: floorY() };
         capyDir.current = 1;
         paintCapy();
         hatch();
@@ -813,9 +831,29 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     );
   };
 
+  /** Інша тваринка: попередня стає на паузу, а нова з'являється на підлозі або лежить яйцем */
+  const handleChoose = (id: AnimalId) => {
+    setPickerOpen(false);
+    if (id === animalId) return;
+    choose(id);
+    perch.current = null;
+    setPerchInfo(null);
+    bedtime.current = false;
+    setPoops([]);
+    setTangerine(null);
+    setShellX(null);
+    capyPos.current.y = floorY();
+    paintCapy();
+    switchMood("walk");
+  };
+
   const handleAction = (action: PetAction) => {
     if (action === "hatch") {
       handleHatch();
+      return;
+    }
+    if (action === "choose") {
+      setPickerOpen(true);
       return;
     }
     if (gameOn) return;
@@ -837,7 +875,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     const target: AutoMood = action === "feed" ? "seek" : action === "bath" ? "bath" : action === "sleep" ? "sleep" : Math.random() < 0.5 ? "hop" : "chase";
     bedtime.current = action === "sleep";
 
-    // Без анімацій капібара спить на місці, тож догляд діє одразу
+    // Без анімацій тваринка спить на місці, тож догляд діє одразу
     if (reduceMotion && action !== "sleep") {
       const reward = MOOD_REWARD[target === "seek" ? "tangerine" : target];
       if (reward) change(reward);
@@ -871,7 +909,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     caught.current = false;
     startedAt.current = performance.now();
 
-    // Крокодил заходить з протилежного від капібари боку екрана
+    // Крокодил заходить з протилежного від тваринки боку екрана
     const fromLeft = capyPos.current.x > window.innerWidth / 2;
     crocPos.current = {
       x: fromLeft ? -CROC_W : window.innerWidth,
@@ -891,7 +929,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
   const calm = !gameOn && !asleep;
   const sad = calm && petIsSad(pet) && !CHEERFUL_MOODS.has(mood);
   const speedNow = Math.min(GAME_CAPY_MAX_SPEED, GAME_CAPY_SPEED + collected * FRUIT_BOOST);
-  const panelOpen = pet ? (pet.panelOpen ?? gameAvailable) : false;
+  const panelOpen = pet ? (savedPanelOpen ?? gameAvailable) : false;
 
   return (
     <>
@@ -907,13 +945,14 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
           className={dragEnabled ? `[&_svg_*]:pointer-events-auto touch-none ${mood === "carried" ? "cursor-grabbing" : "cursor-grab"}` : undefined}
         >
           {/* Чхання — анімація на окремій обгортці: capyFaceRef крутить transform для розвороту */}
-          <div className={calm && mood === "sneeze" ? "capybara-sneeze" : undefined}>
-            <div className={justHatched ? "capybara-born" : undefined}>
+          <div className={calm && mood === "sneeze" ? "pet-sneeze" : undefined}>
+            <div className={justHatched ? "pet-born" : undefined}>
               <div ref={turnRef}>
                 <div ref={capyFaceRef}>
                   {/* Зріст: масштаб від лінії лап, щоб маленька стояла на тій самій підлозі */}
                   <div style={size < 1 ? { transform: `scale(${size})`, transformOrigin: FEET_ORIGIN } : undefined}>
-                <CapybaraSprite
+                <PetSprite
+                  animal={animal}
                   stepping={stepping}
                   fast={gameOn || mood === "chase"}
                   asleep={asleep}
@@ -939,12 +978,12 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
           </div>
         </div>
 
-        {/* Підказки над капібарою не розвертаються разом з нею, тому вони поза capyFaceRef.
-            У маленької капібари вони опускаються до її маківки */}
-        <div className="absolute inset-0" style={size < 1 ? { transform: `translateY(${(CAPY_FEET_Y - HEAD_TOP) * (1 - size)}px)` } : undefined}>
+        {/* Підказки над тваринкою не розвертаються разом з нею, тому вони поза capyFaceRef.
+            У маленької тваринки вони опускаються до її маківки */}
+        <div className="absolute inset-0" style={{ transform: `translateY(${bubbleShift(animal, size)}px)` }}>
         {calm && mood === "butterfly" && (
-          <span className="capybara-butterfly absolute left-1/2 -top-5 text-lg leading-none">
-            <span className="capybara-flap inline-block">🦋</span>
+          <span className="pet-butterfly absolute left-1/2 -top-5 text-lg leading-none">
+            <span className="pet-flap inline-block">🦋</span>
           </span>
         )}
 
@@ -953,7 +992,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
         )}
 
         {calm && mood === "sneeze" && (
-          <span className="capybara-achoo absolute left-1/2 -top-5 -ml-7 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 text-xs font-black text-amber-700 shadow-md">
+          <span className="pet-achoo absolute left-1/2 -top-5 -ml-7 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 text-xs font-black text-amber-700 shadow-md">
             Апчхи!
           </span>
         )}
@@ -972,7 +1011,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
         )}
 
         {hearts.map((id) => (
-          <span key={id} className="capybara-heart absolute left-1/2 -top-3 text-lg leading-none">
+          <span key={id} className="pet-heart absolute left-1/2 -top-3 text-lg leading-none">
             ❤️
           </span>
         ))}
@@ -984,7 +1023,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
         <button
           type="button"
           onClick={handleHatch}
-          aria-label="Яйце капібари: натисни, щоб вона вилупилась"
+          aria-label={`Яйце: ${animal.name}. Натисни, щоб тваринка вилупилась`}
           className="fixed z-40 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-yellow-300"
           style={{ left: eggX, bottom: FLOOR_GAP }}
         >
@@ -994,14 +1033,14 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
             </span>
           )}
           <span className={`block cursor-pointer ${hatching ? "egg-crack" : "egg-wobble"}`}>
-            <CapybaraEgg cracking={hatching} />
+            <PetEgg spots={animal.eggSpots ?? animal.palette.dark} cracking={hatching} />
           </span>
         </button>
       )}
 
       {shellX !== null && (
         <div aria-hidden="true" className="fixed z-30 pointer-events-none egg-shell-fade" style={{ left: shellX, bottom: FLOOR_GAP }}>
-          <CapybaraEggShell />
+          <PetEggShell />
         </div>
       )}
 
@@ -1013,7 +1052,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
         </div>
       )}
 
-      {/* Мандаринки, які капібара збирає під час гри.
+      {/* Мандаринки, які тваринка збирає під час гри.
           Зовнішній div тримає координати, внутрішній анімується:
           critter-pop теж керує transform і перебив би позицію. */}
       {gameOn &&
@@ -1025,7 +1064,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
           </div>
         ))}
 
-      {/* Мандаринка, яку капібара знаходить у спокійному режимі */}
+      {/* Мандаринка, яку тваринка знаходить у спокійному режимі */}
       {tangerine !== null && !gameOn && (
         <div aria-hidden="true" className="fixed z-30 pointer-events-none critter-pop" style={{ left: tangerine, bottom: FLOOR_GAP }}>
           <Tangerine />
@@ -1045,6 +1084,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
         {pet && !gameOn && (
           <PetPanel
             pet={pet}
+            animal={animal}
             hatching={hatching}
             open={panelOpen}
             onToggle={() => setPanelOpen(!panelOpen)}
@@ -1065,7 +1105,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
                 Рекорд: {bestTime.toFixed(1)} с · {bestFruit} 🍊
               </p>
             )}
-            <p className="mt-0.5 font-medium opacity-70">Збирай мандаринки — з ними капібара швидша за крокодила!</p>
+            <p className="mt-0.5 font-medium opacity-70">Збирай мандаринки — з ними тваринка швидша за крокодила!</p>
           </div>
         )}
 
@@ -1099,6 +1139,8 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
           </button>
         )}
       </div>
+
+      <PetPicker open={pickerOpen} active={animalId} pets={pets} onChoose={handleChoose} onClose={() => setPickerOpen(false)} />
     </>
   );
 }

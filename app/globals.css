@@ -191,47 +191,47 @@ body {
  */
 
 /* Стегно: опора — повільно назад, перенесення — швидко вперед */
-@keyframes capy-thigh {
+@keyframes pet-thigh {
   0%, 100% { transform: rotate(calc(var(--stride) * -1)); }
   60% { transform: rotate(var(--stride)); }
 }
 
 /* Коліно згинається лише поки лапа летить уперед: ступня відривається від землі */
-@keyframes capy-shin {
+@keyframes pet-shin {
   0%, 55%, 100% { transform: rotate(0deg); }
   78% { transform: rotate(calc(var(--stride) * 2.2)); }
 }
 
 /* У руці лапки звисають і теліпаються, як маятник */
-@keyframes capy-dangle {
+@keyframes pet-dangle {
   0%, 100% { transform: rotate(-12deg); }
   50% { transform: rotate(12deg); }
 }
 
 /* Тулуб підскакує двічі за цикл — на кожну пару лап */
-@keyframes capy-bob {
+@keyframes pet-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-1.8px); }
 }
 
 /* І трохи хитається з боку в бік у такт кроку */
-@keyframes capy-sway {
+@keyframes pet-sway {
   0%, 100% { transform: rotate(-1.1deg); }
   50% { transform: rotate(1.1deg); }
 }
 
-@keyframes capy-breathe {
+@keyframes pet-breathe {
   0%, 100% { transform: scaleY(1); }
   50% { transform: scaleY(1.03); }
 }
 
-@keyframes capy-nod {
+@keyframes pet-nod {
   0%, 100% { transform: rotate(0deg); }
   50% { transform: rotate(3deg); }
 }
 
 /* Стрибок: присіла, витяглася в польоті, розплющилася при приземленні, і ще раз менший */
-@keyframes capy-hop {
+@keyframes pet-hop {
   0%, 100% { transform: translateY(0) scale(1, 1); }
   10% { transform: translateY(0) scale(1.08, 0.88); }
   26% { transform: translateY(-18px) scale(0.93, 1.08); }
@@ -242,159 +242,229 @@ body {
   86% { transform: translateY(0) scale(1, 1); }
 }
 
-@keyframes capy-shadow-hop {
+@keyframes pet-shadow-hop {
   0%, 10%, 42%, 52%, 76%, 100% { transform: scale(1); opacity: 0.28; }
   26% { transform: scale(0.55); opacity: 0.12; }
   64% { transform: scale(0.75); opacity: 0.18; }
 }
 
 /* Ніздрі ворушаться: принюхується */
-@keyframes capy-sniff {
+@keyframes pet-sniff {
   0%, 60%, 100% { transform: scale(1); }
   66%, 78% { transform: scale(1.35, 1.2); }
   72%, 84% { transform: scale(0.9); }
 }
 
-@keyframes capy-whisker {
+@keyframes pet-whisker {
   0%, 70%, 100% { transform: rotate(0deg); }
   75%, 85% { transform: rotate(-4deg); }
   80%, 90% { transform: rotate(3deg); }
 }
 
-@keyframes capy-jaw {
+@keyframes pet-jaw {
   0%, 100% { transform: rotate(0deg); }
   50% { transform: rotate(8deg); }
 }
 
-@keyframes capy-cheek {
+@keyframes pet-cheek {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.15); }
 }
 
 /* Повіка опускається рідко й швидко, як у справжньої тварини */
-@keyframes capy-blink {
+@keyframes pet-blink {
   0%, 92%, 100% { transform: scaleY(0); }
   95% { transform: scaleY(1); }
 }
 
-@keyframes capy-wobble {
+@keyframes pet-wobble {
   0%, 100% { transform: rotate(-8deg); }
   50% { transform: rotate(8deg); }
 }
 
 /* Хвилі зсуваються рівно на свій період, тому цикл без стику */
-@keyframes capy-wave {
+@keyframes pet-wave {
   0% { transform: translateX(0); }
   100% { transform: translateX(-12px); }
 }
 
 /* Розворот: на мить стискається по ширині, ніби повертається боком */
-@keyframes capybara-turn {
+@keyframes pet-turn {
   0% { transform: scaleX(0.2); }
   100% { transform: scaleX(1); }
 }
 
 /* Сердечко, коли погладили: спливає й тане */
-@keyframes capybara-heart {
+@keyframes pet-heart {
   0% { opacity: 0; transform: translateY(4px) scale(0.5); }
   25% { opacity: 1; transform: translateY(-4px) scale(1.15); }
   100% { opacity: 0; transform: translateY(-22px) scale(1); }
 }
 
-.capy-thigh {
-  animation: capy-thigh var(--step) linear infinite;
+.pet-thigh {
+  animation: pet-thigh var(--step) linear infinite;
 }
 
-.capy-shin {
-  animation: capy-shin var(--step) ease-in-out infinite;
+.pet-shin {
+  animation: pet-shin var(--step) ease-in-out infinite;
 }
 
-.capy-dangle {
-  animation: capy-dangle 0.9s ease-in-out infinite;
+.pet-dangle {
+  animation: pet-dangle 0.9s ease-in-out infinite;
 }
 
-.capy-bob {
-  animation: capy-bob calc(var(--step) / 2) ease-in-out infinite;
+.pet-bob {
+  animation: pet-bob calc(var(--step) / 2) ease-in-out infinite;
 }
 
-.capy-sway {
-  animation: capy-sway var(--step) ease-in-out infinite;
+.pet-sway {
+  animation: pet-sway var(--step) ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center bottom;
 }
 
-.capy-breathe {
-  animation: capy-breathe 2.6s ease-in-out infinite;
+.pet-breathe {
+  animation: pet-breathe 2.6s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center bottom;
 }
 
-.capy-breathe--slow {
+.pet-breathe--slow {
   animation-duration: 4s;
 }
 
-.capy-nod {
-  animation: capy-nod calc(var(--step) / 2) ease-in-out infinite;
+.pet-nod {
+  animation: pet-nod calc(var(--step) / 2) ease-in-out infinite;
   transform-box: view-box;
   transform-origin: 66px 29px;
 }
 
-.capy-hop {
-  animation: capy-hop 1.1s ease-in-out infinite;
+.pet-hop {
+  animation: pet-hop 1.1s ease-in-out infinite;
   transform-box: view-box;
   transform-origin: 46px 64px;
 }
 
-.capy-shadow-hop {
-  animation: capy-shadow-hop 1.1s ease-in-out infinite;
+.pet-shadow-hop {
+  animation: pet-shadow-hop 1.1s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center;
 }
 
-.capy-sniff {
-  animation: capy-sniff 3.4s ease-in-out infinite;
+.pet-sniff {
+  animation: pet-sniff 3.4s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center;
 }
 
-.capy-whisker {
-  animation: capy-whisker 2.8s ease-in-out infinite;
+.pet-whisker {
+  animation: pet-whisker 2.8s ease-in-out infinite;
   transform-box: view-box;
   transform-origin: 89px 26px;
 }
 
-.capy-jaw {
-  animation: capy-jaw 0.45s ease-in-out infinite;
+.pet-jaw {
+  animation: pet-jaw 0.45s ease-in-out infinite;
   transform-box: view-box;
   transform-origin: 79px 32px;
 }
 
-.capy-cheek {
-  animation: capy-cheek 0.45s ease-in-out infinite;
+.pet-cheek {
+  animation: pet-cheek 0.45s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center;
 }
 
-.capy-blink {
-  animation: capy-blink 4.2s linear infinite;
+.pet-blink {
+  animation: pet-blink 4.2s linear infinite;
 }
 
-.capy-wobble {
-  animation: capy-wobble 1.6s ease-in-out infinite;
+.pet-wobble {
+  animation: pet-wobble 1.6s ease-in-out infinite;
   transform-box: fill-box;
   transform-origin: center bottom;
 }
 
-.capy-wave {
-  animation: capy-wave 1.4s linear infinite;
+.pet-wave {
+  animation: pet-wave 1.4s linear infinite;
 }
 
-.capybara-turn {
-  animation: capybara-turn 0.15s ease-out;
+.pet-turn {
+  animation: pet-turn 0.15s ease-out;
 }
 
-.capybara-heart {
-  animation: capybara-heart 1.2s ease-out forwards;
+.pet-heart {
+  animation: pet-heart 1.2s ease-out forwards;
+}
+
+/* Зайчик і Пухнастик не крокують, а скачуть: присів, підстрибнув, приземлився */
+@keyframes pet-hopwalk {
+  0%, 100% { transform: translateY(0) scale(1.05, 0.94); }
+  40% { transform: translateY(-7px) scale(0.96, 1.05); }
+  75% { transform: translateY(0) scale(1.04, 0.96); }
+}
+
+/* Пінгвін перевалюється з лапки на лапку */
+@keyframes pet-waddle {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+/* Тюлень повзе хвилею: стискається й витягується */
+@keyframes pet-slide {
+  0%, 100% { transform: scale(1, 1) translateY(0); }
+  50% { transform: scale(1.06, 0.93) translateY(0.6px); }
+}
+
+/* Хвіст спокійно погойдується, а від радості виляє */
+@keyframes pet-tail {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes pet-wag {
+  0%, 100% { transform: rotate(-18deg); }
+  50% { transform: rotate(18deg); }
+}
+
+/* Ласти й крильця змахують */
+@keyframes pet-flap {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-22deg); }
+}
+
+.pet-hopwalk {
+  animation: pet-hopwalk calc(var(--step) * 1.4) ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 46px 64px;
+}
+
+.pet-waddle {
+  animation: pet-waddle var(--step) ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 50px 64px;
+}
+
+.pet-slide {
+  animation: pet-slide var(--step) ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 40px 64px;
+}
+
+/* Точку обертання хвоста задає кожна тваринка: від основи хвоста */
+.pet-tail {
+  animation: pet-tail 2.4s ease-in-out infinite;
+  transform-box: view-box;
+}
+
+.pet-wag {
+  animation: pet-wag 0.3s ease-in-out infinite;
+  transform-box: view-box;
+}
+
+.pet-flap {
+  animation: pet-flap 0.5s ease-in-out infinite;
+  transform-box: view-box;
 }
 
 /* Яйце зрідка погойдується: всередині хтось є */
@@ -421,7 +491,7 @@ body {
 }
 
 /* Капібарка вискакує зі шкаралупи */
-@keyframes capybara-born {
+@keyframes pet-born {
   0% { transform: scale(0.15) translateY(10px); opacity: 0; }
   55% { transform: scale(1.18) translateY(-6px); opacity: 1; }
   80% { transform: scale(0.94) translateY(0); }
@@ -447,8 +517,8 @@ body {
   animation: egg-hint 1.2s ease-in-out infinite;
 }
 
-.capybara-born {
-  animation: capybara-born 0.9s ease-out;
+.pet-born {
+  animation: pet-born 0.9s ease-out;
   transform-origin: 50% 93%;
 }
 
@@ -460,14 +530,14 @@ body {
   .egg-wobble,
   .egg-crack,
   .egg-hint,
-  .capybara-born {
+  .pet-born {
     animation: none;
   }
 }
 
 /* Чхання й метелик над головою */
 /* Спершу набирає повітря, потім різко смикається */
-@keyframes capybara-sneeze {
+@keyframes pet-sneeze {
   0% { transform: translate(0, 0) rotate(0deg); }
   55% { transform: translate(-1px, -1px) rotate(-4deg); }
   65% { transform: translate(3px, 1px) rotate(5deg); }
@@ -476,38 +546,38 @@ body {
 }
 
 /* «Апчхи!» вискакує лише в момент чиху */
-@keyframes capybara-achoo {
+@keyframes pet-achoo {
   0%, 58% { opacity: 0; transform: scale(0.4); }
   68% { opacity: 1; transform: scale(1.15); }
   80%, 100% { opacity: 1; transform: scale(1); }
 }
 
 /* Метелик кружляє над головою вісімкою */
-@keyframes capybara-butterfly {
+@keyframes pet-butterfly {
   0%, 100% { transform: translate(-20px, 0); }
   25% { transform: translate(0, -10px); }
   50% { transform: translate(18px, 0); }
   75% { transform: translate(0, 6px); }
 }
 
-@keyframes capybara-flap {
+@keyframes pet-flap {
   0%, 100% { transform: scaleX(1); }
   50% { transform: scaleX(0.35); }
 }
 
-.capybara-sneeze {
-  animation: capybara-sneeze 1.6s ease-out forwards;
+.pet-sneeze {
+  animation: pet-sneeze 1.6s ease-out forwards;
   transform-origin: center bottom;
 }
 
-.capybara-achoo {
-  animation: capybara-achoo 1.6s ease-out forwards;
+.pet-achoo {
+  animation: pet-achoo 1.6s ease-out forwards;
 }
 
-.capybara-butterfly {
-  animation: capybara-butterfly 3.2s ease-in-out infinite;
+.pet-butterfly {
+  animation: pet-butterfly 3.2s ease-in-out infinite;
 }
 
-.capybara-flap {
-  animation: capybara-flap 0.22s ease-in-out infinite;
+.pet-flap {
+  animation: pet-flap 0.22s ease-in-out infinite;
 }

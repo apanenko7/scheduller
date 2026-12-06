@@ -1,23 +1,33 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_ANIMAL, isAnimalId } from "../components/pet/animals";
+import { AnimalId } from "../components/pet/types";
 
 /** Показники, що падають з часом */
 export type PetStat = "satiety" | "energy" | "joy" | "cleanliness";
 
 export interface PetState extends Record<PetStat, number> {
-  /** Знання тільки ростуть: капібара набирає їх, сидячи на поточному уроці */
+  /** Знання тільки ростуть: тваринка набирає їх, сидячи на поточному уроці */
   knowledge: number;
   /** Коли вилупилася з яйця. null — ще яйце */
   bornAt: number | null;
+  updatedAt: number;
+}
+
+/** Кожна тваринка має свій прогрес. Видно лише активну, решта чекають на паузі */
+export interface PetStore {
+  active: AnimalId;
+  pets: Partial<Record<AnimalId, PetState>>;
   /** Чи розгорнута панель. null — користувач ще не вибирав */
   panelOpen: boolean | null;
-  updatedAt: number;
 }
 
 export type PetChange = Partial<Record<PetStat | "knowledge", number>>;
 
-export const PET_KEY = "capybaraPet";
+export const PETS_KEY = "pets";
+/** Тут жила єдина капібара до появи вибору тваринок: її прогрес переносимо */
+const LEGACY_KEY = "capybaraPet";
 
 export const PET_STATS: { key: PetStat; label: string; emoji: string }[] = [
   { key: "satiety", label: "Ситість", emoji: "🍊" },
@@ -39,38 +49,69 @@ const POOP_DIRT_PER_HOUR = 6;
 const SLEEP_ENERGY_PER_HOUR = 60;
 /** За час, поки сторінка була закрита, віднімаємо не більше ніж за стільки годин... */
 const OFFLINE_MAX_HOURS = 6;
-/** ...і не нижче цього рівня: після вихідних капібара сумна, але не «на нулі» */
+/** ...і не нижче цього рівня: після вихідних тваринка сумна, але не «на нулі» */
 const OFFLINE_FLOOR = 20;
 const TICK_MS = 10_000;
-/** За стільки капібарка з немовляти виростає в дорослу */
+/** За стільки тваринка з немовляти виростає в дорослу */
 export const GROW_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Нижче цього показник вважається потребою: капібара про нього мріє */
+/** Нижче цього показник вважається потребою: тваринка про нього мріє */
 export const PET_NEED = 30;
-/** Нижче цього капібара сумує */
+/** Нижче цього тваринка сумує */
 export const PET_SAD = 20;
 
 const clampStat = (value: number) => Math.min(100, Math.max(0, value));
 
-const freshPet = (now: number): PetState => ({ satiety: 80, energy: 80, joy: 80, cleanliness: 80, knowledge: 0, bornAt: null, panelOpen: null, updatedAt: now });
+const freshPet = (now: number): PetState => ({ satiety: 80, energy: 80, joy: 80, cleanliness: 80, knowledge: 0, bornAt: null, updatedAt: now });
 
-const loadPet = (now: number): PetState => {
+const parsePet = (raw: unknown, now: number): PetState | null => {
+  if (!raw || typeof raw !== "object" || typeof (raw as PetState).updatedAt !== "number") return null;
+  const { satiety, energy, joy, cleanliness, knowledge, bornAt, updatedAt } = { ...freshPet(now), ...(raw as Partial<PetState>) };
+  return { satiety, energy, joy, cleanliness, knowledge, bornAt, updatedAt };
+};
+
+/** Поки сторінку не відкривали, показники падали, але не нижче порогу */
+const catchUp = (pet: PetState, now: number): PetState => {
+  // Яйце не голодує і не брудниться
+  if (pet.bornAt === null) return { ...pet, updatedAt: now };
+  const next = { ...pet, updatedAt: now };
+  const hours = Math.min(OFFLINE_MAX_HOURS, Math.max(0, (now - pet.updatedAt) / 3_600_000));
+  for (const { key } of PET_STATS) {
+    // Те, що вже нижче порогу, далі не опускаємо
+    if (next[key] > OFFLINE_FLOOR) next[key] = Math.max(OFFLINE_FLOOR, next[key] - DECAY_PER_HOUR[key] * hours);
+  }
+  return next;
+};
+
+/**
+ * Тваринка поверталася з паузи: показники не змінилися, і ріст теж стояв.
+ * Зсуваємо дату народження на час паузи, щоб вік рахувався лише за активний час
+ */
+const resume = (pet: PetState, now: number): PetState => {
+  const paused = Math.max(0, now - pet.updatedAt);
+  return { ...pet, bornAt: pet.bornAt === null ? null : pet.bornAt + paused, updatedAt: now };
+};
+
+const loadStore = (now: number): PetStore => {
   try {
-    const saved = JSON.parse(localStorage.getItem(PET_KEY) ?? "null") as Partial<PetState> | null;
-    if (!saved || typeof saved.updatedAt !== "number") return freshPet(now);
-
-    const pet = { ...freshPet(now), ...saved };
-    // Яйце не голодує і не брудниться
-    if (pet.bornAt === null) return { ...pet, updatedAt: now };
-    const hours = Math.min(OFFLINE_MAX_HOURS, Math.max(0, (now - saved.updatedAt) / 3_600_000));
-    for (const { key } of PET_STATS) {
-      // Те, що вже нижче порогу, далі не опускаємо
-      if (pet[key] > OFFLINE_FLOOR) pet[key] = Math.max(OFFLINE_FLOOR, pet[key] - DECAY_PER_HOUR[key] * hours);
+    const saved = JSON.parse(localStorage.getItem(PETS_KEY) ?? "null") as Partial<PetStore> | null;
+    if (saved && isAnimalId(saved.active)) {
+      const pets: PetStore["pets"] = {};
+      for (const [id, raw] of Object.entries(saved.pets ?? {})) {
+        const pet = isAnimalId(id) ? parsePet(raw, now) : null;
+        if (pet && isAnimalId(id)) pets[id] = pet;
+      }
+      const active = pets[saved.active];
+      return { active: saved.active, pets: { ...pets, [saved.active]: active ? catchUp(active, now) : freshPet(now) }, panelOpen: saved.panelOpen ?? null };
     }
-    return { ...pet, updatedAt: now };
+
+    // Перенос із часів, коли була лише капібара
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY) ?? "null") as (Partial<PetState> & { panelOpen?: boolean | null }) | null;
+    const pet = parsePet(legacy, now);
+    return { active: DEFAULT_ANIMAL, pets: { [DEFAULT_ANIMAL]: pet ? catchUp(pet, now) : freshPet(now) }, panelOpen: legacy?.panelOpen ?? null };
   } catch {
-    return freshPet(now);
+    return { active: DEFAULT_ANIMAL, pets: { [DEFAULT_ANIMAL]: freshPet(now) }, panelOpen: null };
   }
 };
 
@@ -85,7 +126,7 @@ export const petNeed = (pet: PetState | null) => {
  * Наскільки виросла: 0 — щойно вилупилася, 1 — доросла.
  * Рахуємо від updatedAt, а не від Date.now(), щоб рендер лишався чистим
  */
-export const petGrowth = (pet: PetState | null) => (pet?.bornAt ? Math.min(1, Math.max(0, (pet.updatedAt - pet.bornAt) / GROW_MS)) : 0);
+export const petGrowth = (pet: PetState | null | undefined) => (pet?.bornAt ? Math.min(1, Math.max(0, (pet.updatedAt - pet.bornAt) / GROW_MS)) : 0);
 
 /** Повних днів від народження */
 export const petAgeDays = (pet: PetState | null) => (pet?.bornAt ? Math.floor((pet.updatedAt - pet.bornAt) / DAY_MS) : 0);
@@ -102,26 +143,33 @@ interface UsePetOptions {
 }
 
 /**
- * Стан капібари-тамагочі. Показники падають раз на 10 секунд і зберігаються
+ * Стан тамагочі. Показники активної тваринки падають раз на 10 секунд і зберігаються
  * в localStorage, тож React перемальовується рідко
  */
 export function usePet({ paused, sleeping, poops }: UsePetOptions) {
   // До монтування localStorage недоступний: на сервері стан порожній
-  const [pet, setPet] = useState<PetState | null>(null);
+  const [store, setStore] = useState<PetStore | null>(null);
   const options = useRef({ paused, sleeping, poops });
 
   useEffect(() => {
     options.current = { paused, sleeping, poops };
   }, [paused, sleeping, poops]);
 
+  /** Змінює лише активну тваринку */
+  const updateActive = useCallback((update: (pet: PetState) => PetState) => {
+    setStore((current) => {
+      const pet = current?.pets[current.active];
+      if (!current || !pet) return current;
+      return { ...current, pets: { ...current.pets, [current.active]: update(pet) } };
+    });
+  }, []);
+
   useEffect(() => {
-    const load = () => setPet(loadPet(Date.now()));
     // Відкладено на кадр, щоб не смикати рендер прямо в ефекті
-    const frame = requestAnimationFrame(load);
+    const frame = requestAnimationFrame(() => setStore(loadStore(Date.now())));
 
     const tick = setInterval(() => {
-      setPet((current) => {
-        if (!current) return current;
+      updateActive((current) => {
         const now = Date.now();
         const hours = Math.min(TICK_MS * 3, now - current.updatedAt) / 3_600_000;
         const { paused: onLesson, sleeping: asleep, poops: poopCount } = options.current;
@@ -141,29 +189,60 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
       cancelAnimationFrame(frame);
       clearInterval(tick);
     };
-  }, []);
+  }, [updateActive]);
 
   useEffect(() => {
-    if (pet) localStorage.setItem(PET_KEY, JSON.stringify(pet));
-  }, [pet]);
+    if (!store) return;
+    localStorage.setItem(PETS_KEY, JSON.stringify(store));
+    localStorage.removeItem(LEGACY_KEY);
+  }, [store]);
 
-  const change = useCallback((delta: PetChange) => {
-    setPet((current) => {
-      if (!current) return current;
-      const next = { ...current };
-      for (const { key } of PET_STATS) if (delta[key]) next[key] = clampStat(next[key] + (delta[key] ?? 0));
-      if (delta.knowledge) next.knowledge += delta.knowledge;
-      return next;
-    });
-  }, []);
+  const change = useCallback(
+    (delta: PetChange) =>
+      updateActive((current) => {
+        const next = { ...current };
+        for (const { key } of PET_STATS) if (delta[key]) next[key] = clampStat(next[key] + (delta[key] ?? 0));
+        if (delta.knowledge) next.knowledge += delta.knowledge;
+        return next;
+      }),
+    [updateActive],
+  );
 
   /** Вилупилася: свіжа, весела й чиста, а голод уже трохи відчуває */
   const hatch = useCallback(() => {
     const now = Date.now();
-    setPet((current) => (current ? { ...current, satiety: 70, energy: 90, joy: 95, cleanliness: 100, knowledge: 0, bornAt: now, updatedAt: now } : current));
+    updateActive((current) => ({ ...current, satiety: 70, energy: 90, joy: 95, cleanliness: 100, knowledge: 0, bornAt: now, updatedAt: now }));
+  }, [updateActive]);
+
+  /** Інша тваринка: поточна стає на паузу, вибрана продовжує з того, де зупинилася, або починає з яйця */
+  const choose = useCallback((id: AnimalId) => {
+    const now = Date.now();
+    setStore((current) => {
+      if (!current || current.active === id) return current;
+      const leaving = current.pets[current.active];
+      const chosen = current.pets[id];
+      return {
+        ...current,
+        active: id,
+        pets: {
+          ...current.pets,
+          ...(leaving ? { [current.active]: { ...leaving, updatedAt: now } } : {}),
+          [id]: chosen ? resume(chosen, now) : freshPet(now),
+        },
+      };
+    });
   }, []);
 
-  const setPanelOpen = useCallback((open: boolean) => setPet((current) => (current ? { ...current, panelOpen: open } : current)), []);
+  const setPanelOpen = useCallback((open: boolean) => setStore((current) => (current ? { ...current, panelOpen: open } : current)), []);
 
-  return { pet, change, hatch, setPanelOpen };
+  return {
+    pet: store?.pets[store.active] ?? null,
+    animalId: store?.active ?? DEFAULT_ANIMAL,
+    pets: store?.pets ?? {},
+    panelOpen: store?.panelOpen ?? null,
+    change,
+    hatch,
+    choose,
+    setPanelOpen,
+  };
 }

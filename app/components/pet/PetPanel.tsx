@@ -1,18 +1,20 @@
 "use client";
 
 import React from "react";
-import { PET_STATS, PetState, petAgeDays, petGrowth, petStage } from "../lib/usePet";
+import { PET_STATS, PetState, petAgeDays, petGrowth, petStage } from "../../lib/usePet";
+import { AnimalSpec } from "./types";
 
-export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study" | "hatch";
+export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study" | "hatch" | "choose";
 
 interface PetPanelProps {
   pet: PetState;
+  animal: AnimalSpec;
   /** Яйце саме тріскає */
   hatching: boolean;
   open: boolean;
   onToggle: () => void;
   onAction: (action: PetAction) => void;
-  /** Капібара зайнята (в руці, падає, сидить на уроці): догляд почекає */
+  /** Тваринка зайнята (в руці, падає, сидить на уроці): догляд почекає */
   busy: boolean;
   lessonNow: boolean;
   poops: number;
@@ -22,15 +24,17 @@ const barTone = (value: number) => (value >= 60 ? "bg-green-500" : value >= 30 ?
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300";
 
-export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy, lessonNow, poops }: PetPanelProps) {
+export default function PetPanel({ pet, animal, hatching, open, onToggle, onAction, busy, lessonNow, poops }: PetPanelProps) {
   const egg = pet.bornAt === null;
 
   // Поки яйце, доглядати ще нема за ким: лише підказка й кнопка, щоб розбити його з клавіатури
   if (egg) {
     return (
-      <section aria-label="Яйце капібари" className="w-60 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
-        <h2 className="text-xs font-black">🥚 Яйце капібари</h2>
-        <p className="mt-1 opacity-80">Натисни на яйце, і з нього вилупиться маленька капібарка. За тиждень вона виросте.</p>
+      <section aria-label={`Яйце: ${animal.name}`} className="w-60 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
+        <h2 className="text-xs font-black">
+          🥚 Яйце · {animal.emoji} {animal.name}
+        </h2>
+        <p className="mt-1 opacity-80">Натисни на яйце, і з нього вилупиться малюк. За тиждень він виросте.</p>
         <button
           type="button"
           onClick={() => onAction("hatch")}
@@ -38,6 +42,14 @@ export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy
           className={`mt-2 w-full rounded-lg bg-amber-500 px-2 py-1.5 text-xs font-black text-amber-950 transition hover:bg-amber-400 disabled:opacity-60 ${FOCUS}`}
         >
           {hatching ? "Тріщить..." : "🐣 Розбити яйце"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onAction("choose")}
+          disabled={hatching}
+          className={`mt-1.5 w-full rounded-lg bg-white/10 px-2 py-1.5 text-xs font-bold transition hover:bg-white/20 disabled:opacity-60 ${FOCUS}`}
+        >
+          🔄 Інша тваринка
         </button>
       </section>
     );
@@ -57,10 +69,8 @@ export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy
         aria-controls="pet-panel"
         className={`flex items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs font-bold text-white shadow-lg hover:bg-black/80 ${FOCUS}`}
       >
-        🐾 Капібара
-        {lowest < 30 && (
-          <span aria-label="Капібарі чогось бракує" className="size-2 rounded-full bg-red-500" />
-        )}
+        <span aria-hidden="true">{animal.emoji}</span> {animal.name}
+        {lowest < 30 && <span aria-label="Тваринці чогось бракує" className="size-2 rounded-full bg-red-500" />}
       </button>
     );
   }
@@ -72,18 +82,21 @@ export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy
     { action: "sleep", emoji: "💤", label: "Вкласти спати", disabled: busy },
     { action: "clean", emoji: "🧹", label: "Прибрати", disabled: poops === 0, hint: poops === 0 ? "Прибирати нічого" : undefined },
     { action: "study", emoji: "📚", label: "На урок", disabled: !lessonNow || busy, hint: !lessonNow ? "Зараз уроку немає" : undefined },
+    { action: "choose", emoji: "🔄", label: "Тваринка", disabled: busy },
   ];
 
   return (
-    <section id="pet-panel" aria-label="Капібара-тамагочі" className="w-60 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
+    <section id="pet-panel" aria-label={`Тамагочі: ${animal.name}`} className="w-60 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-black">🐾 Капібара</h2>
+        <h2 className="text-xs font-black">
+          <span aria-hidden="true">{animal.emoji}</span> {animal.name}
+        </h2>
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={true}
           aria-controls="pet-panel"
-          aria-label="Згорнути панель капібари"
+          aria-label="Згорнути панель тваринки"
           className={`rounded-md px-1.5 py-0.5 text-white/80 hover:bg-white/10 hover:text-white ${FOCUS}`}
         >
           ▾
@@ -92,7 +105,7 @@ export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy
 
       <div className="mb-2">
         <p className="font-bold">
-          {growth >= 1 ? "🦫" : "🐣"} {petStage(growth)} · {days === 0 ? "перший день" : `${days} дн. з 7`}
+          {growth >= 1 ? "🌟" : "🐣"} {petStage(growth)} · {days === 0 ? "перший день" : `${days} дн. з 7`}
         </p>
         {growth < 1 && (
           <div
@@ -101,7 +114,7 @@ export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={grown}
-            aria-valuetext={`Виросла на ${grown}%`}
+            aria-valuetext={`Виросло на ${grown}%`}
             className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15"
           >
             <div className="h-full rounded-full bg-sky-400 transition-[width] duration-700" style={{ width: `${grown}%` }} />
@@ -138,7 +151,7 @@ export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy
         <span aria-hidden="true">📚</span> Знання: {pet.knowledge}
       </p>
 
-      <div className="mt-2 grid grid-cols-3 gap-1.5">
+      <div className="mt-2 grid grid-cols-4 gap-1.5">
         {actions.map(({ action, emoji, label, disabled, hint }) => (
           <button
             key={action}

@@ -1,5 +1,5 @@
 import { Metadata } from "next";
-import Capybara from "../components/Capybara";
+import Pet from "../components/pet/Pet";
 import FunFact from "../components/FunFact";
 import StarrySky from "../components/StarrySky";
 import Timetable from "../components/Timetable";
@@ -17,7 +17,7 @@ export default function Page() {
         <FunFact />
         <Timetable scheduleData={scheduleData} withIcons />
       </div>
-      <Capybara scheduleData={scheduleData} />
+      <Pet scheduleData={scheduleData} />
     </>
   );
 }
