@@ -37,7 +37,7 @@ npm run lint
 | [app/components/pet/MedicineDialog.tsx](app/components/pet/MedicineDialog.tsx) | аптечка |
 | [app/components/pet/care.ts](app/components/pet/care.ts) | їжа кожної тваринки, хвороби, ліки |
 | [app/components/pet/decor.ts](app/components/pet/decor.ts) | прикраси двору: каталог, `useDecor()`, `useGround()`, збереження |
-| [app/components/pet/ground.ts](app/components/pet/ground.ts) | смуга-земля внизу: `GROUND_H` і фони (без `"use client"`, бо відступ задає серверна сторінка) |
+| [app/components/pet/ground.ts](app/components/pet/ground.ts) | смуга-земля внизу: `GROUND_H` і фони — мультяшні SVG-сцени 400×100, що повторюються по горизонталі (хвилі періодичні на 400, випадковість із зерном). Без `"use client"`, бо відступ задає серверна сторінка |
 | [app/components/pet/Yard.tsx](app/components/pet/Yard.tsx), [DecorTray.tsx](app/components/pet/DecorTray.tsx) | прикраси на підлозі й лоток, з якого їх розставляють |
 | [app/components/pet/drag.ts](app/components/pet/drag.ts) | `trackDrag()`: спільне перетягування мишею й пальцем для їжі й прикрас |
 | [app/lib/usePet.ts](app/lib/usePet.ts) | стан тамагочі всіх тваринок: падіння показників, пауза, збереження |
