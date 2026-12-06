@@ -5,7 +5,7 @@ import { PET_STATS, PetState, petAgeDays, petGrowth, petStage } from "../../lib/
 import { ILLNESSES } from "./care";
 import { AnimalSpec } from "./types";
 
-export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study" | "heal" | "hatch" | "choose";
+export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study" | "heal" | "decor" | "hatch" | "choose";
 
 interface PetPanelProps {
   pet: PetState;
@@ -88,7 +88,7 @@ export default function PetPanel({ pet, animal, hatching, open, onToggle, onActi
     { action: "clean", emoji: "🧹", label: "Прибрати", disabled: poops === 0, hint: poops === 0 ? "Прибирати нічого" : undefined },
     { action: "study", emoji: "📚", label: "На урок", disabled: !lessonNow || busy, hint: !lessonNow ? "Зараз уроку немає" : undefined },
     { action: "heal", emoji: "🩺", label: "Лікувати", disabled: !pet.sick, hint: !pet.sick ? "Тваринка здорова" : undefined },
-    { action: "choose", emoji: "🔄", label: "Тваринка", disabled: busy },
+    { action: "decor", emoji: "🏡", label: "Двір", disabled: false },
   ];
 
   return (
@@ -97,6 +97,16 @@ export default function PetPanel({ pet, animal, hatching, open, onToggle, onActi
         <h2 className="text-xs font-black">
           <span aria-hidden="true">{animal.emoji}</span> {animal.name}
         </h2>
+        <button
+          type="button"
+          onClick={() => onAction("choose")}
+          disabled={busy}
+          aria-label="Інша тваринка"
+          title="Інша тваринка"
+          className={`ml-auto mr-1 rounded-md px-1.5 py-0.5 hover:bg-white/10 disabled:opacity-40 ${FOCUS}`}
+        >
+          <span aria-hidden="true">🔄</span>
+        </button>
         <button
           type="button"
           onClick={onToggle}

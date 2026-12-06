@@ -3,12 +3,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import CrocodileSprite, { CROC_H, CROC_W } from "../CrocodileSprite";
 import PetSprite, { EGG_W, PET_FEET_Y, PET_H, PET_W, PetEgg, PetEggShell } from "./PetSprite";
+import DecorTray from "./DecorTray";
 import FoodTray, { DropPoint } from "./FoodTray";
 import GamesDialog from "./GamesDialog";
 import MedicineDialog from "./MedicineDialog";
 import PetPanel, { PetAction } from "./PetPanel";
 import PetPicker from "./PetPicker";
+import Yard from "./Yard";
 import { FOODS, Food, ILLNESSES } from "./care";
+import { DECOR_BY_ID, DECOR_TRAY_ID, DecorKind, decorWidth, useDecor } from "./decor";
 import { ANIMAL_BY_ID } from "./animals";
 import { AnimalId, AnimalSpec } from "./types";
 import { DaySchedule, isLessonNow } from "../../lib/schedule";
@@ -224,6 +227,8 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const [shellX, setShellX] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
+  const [decorOpen, setDecorOpen] = useState(false);
+  const decor = useDecor();
   const [gamesOpen, setGamesOpen] = useState(false);
   const [medicineOpen, setMedicineOpen] = useState(false);
 
@@ -888,9 +893,15 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       setMedicineOpen(true);
       return;
     }
+    if (action === "decor") {
+      setFeedOpen(false);
+      setDecorOpen(true);
+      return;
+    }
     if (gameOn) return;
 
     if (action === "feed") {
+      setDecorOpen(false);
       setFeedOpen(true);
       return;
     }
@@ -957,6 +968,37 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
     setFeedOpen(false);
     // Фокус назад на «Годувати»: лоток зник разом з кнопкою, на якій був фокус
     requestAnimationFrame(() => document.querySelector<HTMLElement>('#pet-panel button[aria-label="Годувати"]')?.focus());
+  }, []);
+
+  /** Нова прикраса. Без точки (клік, клавіатура) — туди, де найбільше вільного місця */
+  const handlePlace = (kind: DecorKind, x: number | null) => {
+    if (x !== null) {
+      decor.place(kind.id, x);
+      return;
+    }
+    const usable = Math.max(1, window.innerWidth);
+    // Під лотком у лівому куті прикрасу не видно: шукаємо праворуч від нього, якщо там є місце
+    const trayRight = document.getElementById(DECOR_TRAY_ID)?.getBoundingClientRect().right ?? 0;
+    const minX = trayRight + decorWidth(kind) < usable * 0.8 ? (trayRight + 8) / Math.max(1, usable - decorWidth(kind)) : 0;
+    let best = 0.5;
+    let bestGap = -1;
+    for (let i = 0; i <= 20; i++) {
+      const candidate = minX + ((1 - minX) * i) / 20;
+      const gap = Math.min(
+        Infinity,
+        ...decor.items.map((item) => Math.abs(candidate - item.x) * usable - (decorWidth(DECOR_BY_ID[item.kind]) + decorWidth(kind)) / 2),
+      );
+      if (gap > bestGap) {
+        bestGap = gap;
+        best = candidate;
+      }
+    }
+    decor.place(kind.id, best);
+  };
+
+  const closeDecor = useCallback(() => {
+    setDecorOpen(false);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#pet-panel button[aria-label="Двір"]')?.focus());
   }, []);
 
   /** М'ячик: побігати за курсором або пострибати */
@@ -1120,6 +1162,9 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
         </div>
       </div>
 
+      {/* Двір: за тваринкою, а поки відкритий лоток — над нею, щоб прикраси можна було тягнути */}
+      <Yard items={decor.items} editing={decorOpen && !gameOn && !egg} floor={FLOOR_GAP + PET_H - PET_FEET_Y} onMove={decor.move} onRemove={decor.remove} />
+
       {/* Яйце — справжня кнопка: його можна розбити й з клавіатури */}
       {egg && ready && (
         <button
@@ -1191,7 +1236,9 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       <div className="fixed bottom-4 left-4 z-50 flex flex-col items-start gap-2">
         {pet && !gameOn && feedOpen && !egg && <FoodTray foods={FOODS[animalId]} onDrop={handleFeed} onClose={closeFeed} />}
 
-        {pet && !gameOn && !(feedOpen && !egg) && (
+        {pet && !gameOn && decorOpen && !egg && <DecorTray count={decor.items.length} onPlace={handlePlace} onClose={closeDecor} />}
+
+        {pet && !gameOn && !((feedOpen || decorOpen) && !egg) && (
           <PetPanel
             pet={pet}
             animal={animal}

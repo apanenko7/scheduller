@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FOCUS } from "./PetDialog";
 import { Food } from "./care";
+import { isOver, trackDrag } from "./drag";
 
 /** Куди впустили їжу. null — дали з клавіатури або простим кліком: покласти біля тваринки */
 export type DropPoint = { x: number; y: number } | null;
@@ -12,8 +13,6 @@ interface FoodTrayProps {
   onDrop: (food: Food, point: DropPoint) => void;
   onClose: () => void;
 }
-
-const DRAG_THRESHOLD = 5;
 
 /**
  * Лоток з їжею. Не модальний: поки він відкритий, видно тваринку,
@@ -38,34 +37,17 @@ export default function FoodTray({ foods, onDrop, onClose }: FoodTrayProps) {
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
 
-  const handlePointerDown = (food: Food) => (event: React.PointerEvent) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    const start = { x: event.clientX, y: event.clientY };
-    let moved = false;
-
-    const move = (e: PointerEvent) => {
-      if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_THRESHOLD) return;
-      moved = true;
-      setDrag({ food, x: e.clientX, y: e.clientY });
-    };
-
-    const finish = (e: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", finish);
-      window.removeEventListener("pointercancel", finish);
-      setDrag(null);
-      if (e.type !== "pointerup") return;
-      // Відпустили над лотком — передумали. Клік без руху — просто дати
-      const overTray = trayRef.current?.contains(document.elementFromPoint(e.clientX, e.clientY));
-      if (!moved) onDrop(food, null);
-      else if (!overTray) onDrop(food, { x: e.clientX, y: e.clientY });
-    };
-
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
-  };
+  const handlePointerDown = (food: Food) => (event: React.PointerEvent) =>
+    trackDrag(event, {
+      onMove: (x, y) => setDrag({ food, x, y }),
+      onEnd: (x, y, moved) => {
+        setDrag(null);
+        // Відпустили над лотком — передумали. Клік без руху — просто дати
+        if (!moved) onDrop(food, null);
+        else if (!isOver(trayRef.current, x, y)) onDrop(food, { x, y });
+      },
+      onCancel: () => setDrag(null),
+    });
 
   return (
     <section ref={trayRef} aria-label="Їжа" className="w-72 rounded-xl bg-black/80 p-3 text-[11px] text-white shadow-lg">
