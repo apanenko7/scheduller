@@ -4,9 +4,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { FOCUS } from "./PetDialog";
 import { DECOR, DECOR_CATEGORIES, DECOR_TRAY_ID, DecorCategory, DecorKind, MAX_DECOR, decorFraction } from "./decor";
 import { isOver, trackDrag } from "./drag";
+import { GROUNDS } from "./ground";
 
 interface DecorTrayProps {
   count: number;
+  /** id вибраного фону смуги */
+  ground: string | null;
+  onGround: (id: string) => void;
   /** x — положення від 0 до 1. null — поставити, де вільно */
   onPlace: (kind: DecorKind, x: number | null) => void;
   onClose: () => void;
@@ -16,8 +20,8 @@ interface DecorTrayProps {
  * Лоток з прикрасами для двору. Не модальний: прикрасу тягнуть на підлогу,
  * а поставлену можна перетягнути назад сюди, щоб прибрати
  */
-export default function DecorTray({ count, onPlace, onClose }: DecorTrayProps) {
-  const [category, setCategory] = useState<DecorCategory>("houses");
+export default function DecorTray({ count, ground, onGround, onPlace, onClose }: DecorTrayProps) {
+  const [category, setCategory] = useState<DecorCategory | "ground">("houses");
   const [drag, setDrag] = useState<{ kind: DecorKind; x: number; y: number } | null>(null);
   const trayRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
@@ -59,8 +63,8 @@ export default function DecorTray({ count, onPlace, onClose }: DecorTrayProps) {
         </button>
       </div>
 
-      <div role="group" aria-label="Що показати" className="mb-2 grid grid-cols-3 gap-1">
-        {DECOR_CATEGORIES.map(({ id, emoji, name }) => (
+      <div role="group" aria-label="Що показати" className="mb-2 grid grid-cols-2 gap-1">
+        {[...DECOR_CATEGORIES, { id: "ground" as const, emoji: "🖼️", name: "Фон" }].map(({ id, emoji, name }) => (
           <button
             key={id}
             type="button"
@@ -73,34 +77,60 @@ export default function DecorTray({ count, onPlace, onClose }: DecorTrayProps) {
         ))}
       </div>
 
-      <ul className="grid grid-cols-4 gap-1.5">
-        {DECOR.filter((item) => item.category === category).map((kind) => (
-          <li key={kind.id}>
-            <button
-              type="button"
-              onPointerDown={handlePointerDown(kind)}
-              // Клавіатура: Enter і пробіл дають клік без pointerdown (detail === 0)
-              onClick={(event) => {
-                if (event.detail === 0 && !full) onPlace(kind, null);
-              }}
-              disabled={full}
-              aria-label={`${kind.name}: поставити`}
-              className={`flex w-full cursor-grab touch-none select-none flex-col items-center rounded-lg bg-white/10 px-0.5 py-1.5 font-bold leading-tight transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
-            >
-              <span aria-hidden="true" className="text-2xl leading-none">
-                {kind.emoji}
-              </span>
-              <span aria-hidden="true" className="mt-1 w-full break-words text-center text-[10px]">
-                {kind.name}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {category === "ground" ? (
+        <ul className="grid grid-cols-4 gap-1.5">
+          {GROUNDS.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => onGround(item.id)}
+                aria-pressed={ground === item.id}
+                className={`flex w-full flex-col items-center rounded-lg px-0.5 py-1.5 font-bold leading-tight transition ${ground === item.id ? "bg-white/30 ring-2 ring-yellow-300" : "bg-white/10 hover:bg-white/20"} ${FOCUS}`}
+              >
+                <span aria-hidden="true" className="flex h-7 w-full items-center justify-center rounded text-base" style={{ background: item.background }}>
+                  {item.emoji}
+                </span>
+                <span className="mt-1 w-full break-words text-center text-[10px]">{item.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="grid grid-cols-4 gap-1.5">
+          {DECOR.filter((item) => item.category === category).map((kind) => (
+            <li key={kind.id}>
+              <button
+                type="button"
+                onPointerDown={handlePointerDown(kind)}
+                // Клавіатура: Enter і пробіл дають клік без pointerdown (detail === 0)
+                onClick={(event) => {
+                  if (event.detail === 0 && !full) onPlace(kind, null);
+                }}
+                disabled={full}
+                aria-label={`${kind.name}: поставити`}
+                className={`flex w-full cursor-grab touch-none select-none flex-col items-center rounded-lg bg-white/10 px-0.5 py-1.5 font-bold leading-tight transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
+              >
+                <span aria-hidden="true" className="text-2xl leading-none">
+                  {kind.emoji}
+                </span>
+                <span aria-hidden="true" className="mt-1 w-full break-words text-center text-[10px]">
+                  {kind.name}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <p className="mt-2 opacity-70">
-        {full ? `Двір повний: ${MAX_DECOR} з ${MAX_DECOR}. ` : `Розставлено ${count} з ${MAX_DECOR}. `}
-        Перетягни на підлогу. Щоб прибрати — перетягни назад сюди.
+        {category === "ground" ? (
+          "Фон смуги внизу, де живе тваринка."
+        ) : (
+          <>
+            {full ? `Двір повний: ${MAX_DECOR} з ${MAX_DECOR}. ` : `Розставлено ${count} з ${MAX_DECOR}. `}
+            Перетягни на підлогу. Щоб прибрати — перетягни назад сюди.
+          </>
+        )}
       </p>
 
       {drag && (

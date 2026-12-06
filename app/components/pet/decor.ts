@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { GROUNDS, Ground } from "./ground";
 
 export type DecorCategory = "houses" | "plants" | "toys";
 
@@ -118,3 +119,27 @@ export const decorFraction = (clientX: number, item: DecorKind) => {
 
 /** id лотка: туди перетягують прикрасу, щоб прибрати */
 export const DECOR_TRAY_ID = "decor-tray";
+
+const GROUND_BY_ID = Object.fromEntries(GROUNDS.map((item) => [item.id, item])) as Record<string, Ground>;
+const GROUND_KEY = "petGround";
+const DEFAULT_GROUND = "grass";
+
+/** Фон смуги, як і двір, спільний для всіх тваринок */
+export function useGround() {
+  const [ground, setGround] = useState<string | null>(null);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const saved = localStorage.getItem(GROUND_KEY);
+      setGround(saved && saved in GROUND_BY_ID ? saved : DEFAULT_GROUND);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    if (ground) localStorage.setItem(GROUND_KEY, ground);
+  }, [ground]);
+
+  // До завантаження null: смуга без фону, щоб не блимала трава замість збереженого
+  return { ground: ground ? GROUND_BY_ID[ground] : null, setGround };
+}

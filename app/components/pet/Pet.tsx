@@ -11,7 +11,8 @@ import PetPanel, { PetAction } from "./PetPanel";
 import PetPicker from "./PetPicker";
 import Yard from "./Yard";
 import { FOODS, Food, ILLNESSES } from "./care";
-import { DECOR_BY_ID, DECOR_TRAY_ID, DecorKind, decorWidth, useDecor } from "./decor";
+import { DECOR_BY_ID, DECOR_TRAY_ID, DecorKind, decorWidth, useDecor, useGround } from "./decor";
+import { GROUND_H } from "./ground";
 import { ANIMAL_BY_ID } from "./animals";
 import { AnimalId, AnimalSpec } from "./types";
 import { DaySchedule, isLessonNow } from "../../lib/schedule";
@@ -229,6 +230,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const [feedOpen, setFeedOpen] = useState(false);
   const [decorOpen, setDecorOpen] = useState(false);
   const decor = useDecor();
+  const { ground, setGround } = useGround();
   const [gamesOpen, setGamesOpen] = useState(false);
   const [medicineOpen, setMedicineOpen] = useState(false);
 
@@ -1162,6 +1164,9 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
         </div>
       </div>
 
+      {/* Смуга-земля внизу. Місце під неї резервує сторінка відступом GROUND_H, щоб тваринка й двір не закривали розклад */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-10" style={{ height: GROUND_H, background: ground?.background }} />
+
       {/* Двір: за тваринкою, а поки відкритий лоток — над нею, щоб прикраси можна було тягнути */}
       <Yard items={decor.items} editing={decorOpen && !gameOn && !egg} floor={FLOOR_GAP + PET_H - PET_FEET_Y} onMove={decor.move} onRemove={decor.remove} />
 
@@ -1236,7 +1241,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       <div className="fixed bottom-4 left-4 z-50 flex flex-col items-start gap-2">
         {pet && !gameOn && feedOpen && !egg && <FoodTray foods={FOODS[animalId]} onDrop={handleFeed} onClose={closeFeed} />}
 
-        {pet && !gameOn && decorOpen && !egg && <DecorTray count={decor.items.length} onPlace={handlePlace} onClose={closeDecor} />}
+        {pet && !gameOn && decorOpen && !egg && <DecorTray count={decor.items.length} ground={ground?.id ?? null} onGround={setGround} onPlace={handlePlace} onClose={closeDecor} />}
 
         {pet && !gameOn && !((feedOpen || decorOpen) && !egg) && (
           <PetPanel
