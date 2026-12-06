@@ -203,26 +203,40 @@ export default function Timetable({ scheduleData, withIcons }: TimetableProps) {
 
   return (
     <div className="p-4 w-full">
-      <div className="fixed bottom-6 right-6 z-[100] flex flex-col items-end gap-3">
+      {/* Угорі праворуч: унизу ходить тваринка, і кнопка закривала б її, особливо на телефоні */}
+      <div className="fixed right-3 top-3 z-[100] flex flex-col items-end gap-2 sm:right-6 sm:top-4">
         {!isAudioEnabled ? (
           <button
+            type="button"
             onClick={enableAudio}
-            className="bg-red-600 hover:bg-red-700 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-3 animate-bounce transition-all transform hover:scale-105"
+            className="flex items-center gap-2 rounded-2xl bg-red-600 px-3 py-2 text-white shadow-2xl transition-all hover:scale-105 hover:bg-red-700 sm:gap-3 sm:px-5 sm:py-3 motion-safe:animate-bounce"
           >
-            <span className="text-2xl">🔔</span>
-            <div className="text-left">
-              <p className="font-bold text-sm leading-tight">УВІМКНУТИ ДЗВІНОК</p>
-              <p className="text-[10px] opacity-80">Потрібно для роботи звуку</p>
-            </div>
+            <span aria-hidden="true" className="text-xl sm:text-2xl">
+              🔔
+            </span>
+            <span className="text-left">
+              <span className="block text-xs font-bold leading-tight sm:text-sm">УВІМКНУТИ ДЗВІНОК</span>
+              <span className="hidden text-[10px] opacity-80 sm:block">Потрібно для роботи звуку</span>
+            </span>
           </button>
         ) : (
-          <div className="flex gap-2">
-            <button onClick={playTestSound} className="bg-white border-2 border-blue-500 text-blue-500 px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-50">
-              Перевірити звук 🔊
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={playTestSound}
+              aria-label="Перевірити звук"
+              className="rounded-xl border-2 border-blue-500 bg-white px-2.5 py-1.5 text-xs font-bold text-blue-500 hover:bg-blue-50 sm:px-4 sm:py-2"
+            >
+              <span className="hidden sm:inline">Перевірити звук </span>🔊
             </button>
-            <div className="bg-green-500 text-white px-4 py-2 rounded-xl shadow-md flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Дзвінок активований</span>
-              <div className="w-2 h-2 bg-white rounded-full animate-ping"></div>
+            <div className="flex items-center gap-2 rounded-xl bg-green-500 px-2.5 py-1.5 text-white shadow-md sm:px-4 sm:py-2">
+              <span className="text-xs font-bold uppercase tracking-wider">
+                <span aria-hidden="true" className="sm:hidden">
+                  🔔
+                </span>
+                <span className="sr-only sm:not-sr-only">Дзвінок активований</span>
+              </span>
+              <div className="h-2 w-2 rounded-full bg-white motion-safe:animate-ping"></div>
             </div>
           </div>
         )}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_ANIMAL, isAnimalId } from "../components/pet/animals";
+import { ILLNESS_IDS, IllnessId, isIllnessId } from "../components/pet/care";
 import { AnimalId } from "../components/pet/types";
 
 /** Показники, що падають з часом */
@@ -12,6 +13,8 @@ export interface PetState extends Record<PetStat, number> {
   knowledge: number;
   /** Коли вилупилася з яйця. null — ще яйце */
   bornAt: number | null;
+  /** Чим захворіла. null — здорова */
+  sick: IllnessId | null;
   updatedAt: number;
 }
 
@@ -52,6 +55,14 @@ const OFFLINE_MAX_HOURS = 6;
 /** ...і не нижче цього рівня: після вихідних тваринка сумна, але не «на нулі» */
 const OFFLINE_FLOOR = 20;
 const TICK_MS = 10_000;
+/**
+ * Шанс захворіти за один тік (10 с). Доглянута тваринка хворіє рідко, приблизно раз на два дні активного часу,
+ * а брудна чи голодна — приблизно раз на пів години
+ */
+const SICK_CHANCE = 1 / 17_000;
+const SICK_CHANCE_NEGLECTED = 1 / 180;
+/** Хвора тваринка швидше втомлюється і сумує */
+const SICK_DECAY_FACTOR = 1.5;
 /** За стільки тваринка з немовляти виростає в дорослу */
 export const GROW_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,12 +74,12 @@ export const PET_SAD = 20;
 
 const clampStat = (value: number) => Math.min(100, Math.max(0, value));
 
-const freshPet = (now: number): PetState => ({ satiety: 80, energy: 80, joy: 80, cleanliness: 80, knowledge: 0, bornAt: null, updatedAt: now });
+const freshPet = (now: number): PetState => ({ satiety: 80, energy: 80, joy: 80, cleanliness: 80, knowledge: 0, bornAt: null, sick: null, updatedAt: now });
 
 const parsePet = (raw: unknown, now: number): PetState | null => {
   if (!raw || typeof raw !== "object" || typeof (raw as PetState).updatedAt !== "number") return null;
-  const { satiety, energy, joy, cleanliness, knowledge, bornAt, updatedAt } = { ...freshPet(now), ...(raw as Partial<PetState>) };
-  return { satiety, energy, joy, cleanliness, knowledge, bornAt, updatedAt };
+  const { satiety, energy, joy, cleanliness, knowledge, bornAt, sick, updatedAt } = { ...freshPet(now), ...(raw as Partial<PetState>) };
+  return { satiety, energy, joy, cleanliness, knowledge, bornAt, sick: isIllnessId(sick) ? sick : null, updatedAt };
 };
 
 /** Поки сторінку не відкривали, показники падали, але не нижче порогу */
@@ -177,8 +188,17 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
 
         if (current.bornAt === null) return next;
         if (!onLesson) {
-          for (const { key } of PET_STATS) next[key] = clampStat(next[key] - DECAY_PER_HOUR[key] * hours);
+          for (const { key } of PET_STATS) {
+            const factor = current.sick && (key === "energy" || key === "joy") ? SICK_DECAY_FACTOR : 1;
+            next[key] = clampStat(next[key] - DECAY_PER_HOUR[key] * factor * hours);
+          }
           next.cleanliness = clampStat(next.cleanliness - POOP_DIRT_PER_HOUR * poopCount * hours);
+
+          // Хворіє частіше, коли про неї забувають: брудна, голодна або втомлена
+          const neglected = next.cleanliness < PET_NEED || next.satiety < PET_SAD || next.energy < PET_SAD;
+          if (!current.sick && Math.random() < (neglected ? SICK_CHANCE_NEGLECTED : SICK_CHANCE)) {
+            next.sick = ILLNESS_IDS[Math.floor(Math.random() * ILLNESS_IDS.length)];
+          }
         }
         if (asleep) next.energy = clampStat(current.energy + SLEEP_ENERGY_PER_HOUR * hours);
         return next;
@@ -211,8 +231,11 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
   /** Вилупилася: свіжа, весела й чиста, а голод уже трохи відчуває */
   const hatch = useCallback(() => {
     const now = Date.now();
-    updateActive((current) => ({ ...current, satiety: 70, energy: 90, joy: 95, cleanliness: 100, knowledge: 0, bornAt: now, updatedAt: now }));
+    updateActive((current) => ({ ...current, satiety: 70, energy: 90, joy: 95, cleanliness: 100, knowledge: 0, bornAt: now, sick: null, updatedAt: now }));
   }, [updateActive]);
+
+  /** Вилікували: одразу веселіша */
+  const heal = useCallback(() => updateActive((current) => ({ ...current, sick: null, joy: clampStat(current.joy + 15) })), [updateActive]);
 
   /** Інша тваринка: поточна стає на паузу, вибрана продовжує з того, де зупинилася, або починає з яйця */
   const choose = useCallback((id: AnimalId) => {
@@ -242,6 +265,7 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
     panelOpen: store?.panelOpen ?? null,
     change,
     hatch,
+    heal,
     choose,
     setPanelOpen,
   };

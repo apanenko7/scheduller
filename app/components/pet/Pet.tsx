@@ -3,8 +3,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import CrocodileSprite, { CROC_H, CROC_W } from "../CrocodileSprite";
 import PetSprite, { EGG_W, PET_FEET_Y, PET_H, PET_W, PetEgg, PetEggShell } from "./PetSprite";
+import FoodTray, { DropPoint } from "./FoodTray";
+import GamesDialog from "./GamesDialog";
+import MedicineDialog from "./MedicineDialog";
 import PetPanel, { PetAction } from "./PetPanel";
 import PetPicker from "./PetPicker";
+import { FOODS, Food, ILLNESSES } from "./care";
 import { ANIMAL_BY_ID } from "./animals";
 import { AnimalId, AnimalSpec } from "./types";
 import { DaySchedule, isLessonNow } from "../../lib/schedule";
@@ -149,6 +153,12 @@ interface Fruit {
   bornAt: number;
 }
 
+/** Їжа на підлозі: мандаринка, яку тваринка знайшла сама (food: null), або та, що їй дали */
+interface Snack {
+  x: number;
+  food: Food | null;
+}
+
 interface Perch {
   el: HTMLElement;
   /** Чи урок іде саме зараз: тільки тоді тваринка набирається знань */
@@ -168,6 +178,8 @@ const pickMood = (current: Mood, pet: PetState | null) => {
     if (pet.cleanliness < 45) pool.push("bath", "bath");
     if (pet.joy > 70) pool.push("hop");
     if (petNeed(pet)) pool.push("think", "think");
+    if (pet.sick) pool.push("sleep", "sleep");
+    if (pet.sick === "cold") pool.push("sneeze", "sneeze", "sneeze");
   }
   const options = pool.filter((mood) => mood !== current);
   return options[Math.floor(Math.random() * options.length)];
@@ -195,7 +207,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const [reduceMotion, setReduceMotion] = useState(false);
   const [gameAvailable, setGameAvailable] = useState(false);
   const [ready, setReady] = useState(false);
-  const [tangerine, setTangerine] = useState<number | null>(null);
+  const [snack, setSnack] = useState<Snack | null>(null);
   const [poops, setPoops] = useState<Poop[]>([]);
   const [thought, setThought] = useState(THOUGHTS[0]);
   const [fruit, setFruit] = useState<Fruit[]>([]);
@@ -211,8 +223,11 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const [justHatched, setJustHatched] = useState(false);
   const [shellX, setShellX] = useState<number | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [feedOpen, setFeedOpen] = useState(false);
+  const [gamesOpen, setGamesOpen] = useState(false);
+  const [medicineOpen, setMedicineOpen] = useState(false);
 
-  const { pet, animalId, pets, panelOpen: savedPanelOpen, change, hatch, choose, setPanelOpen } = usePet({ paused: lessonNow, sleeping: mood === "sleep" && !gameOn, poops: poops.length });
+  const { pet, animalId, pets, panelOpen: savedPanelOpen, change, hatch, heal, choose, setPanelOpen } = usePet({ paused: lessonNow, sleeping: mood === "sleep" && !gameOn, poops: poops.length });
 
   const capyRef = useRef<HTMLDivElement>(null);
   const swingRef = useRef<HTMLDivElement>(null);
@@ -225,7 +240,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const moodRef = useRef<Mood>("walk");
   const petRef = useRef<PetState | null>(null);
   const reduceMotionRef = useRef(false);
-  const tangerineRef = useRef<number | null>(null);
+  const snackRef = useRef<Snack | null>(null);
   const fruitRef = useRef<Fruit[]>([]);
   const collectedRef = useRef(0);
   const capyPos = useRef({ x: 0, y: 0 });
@@ -278,8 +293,8 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   }, [animal]);
 
   useEffect(() => {
-    tangerineRef.current = tangerine;
-  }, [tangerine]);
+    snackRef.current = snack;
+  }, [snack]);
 
   const floorY = () => window.innerHeight - PET_H - FLOOR_GAP;
 
@@ -529,7 +544,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
         }
       } else {
         const current = moodRef.current;
-        const speed = PET_SPEED * (petIsSad(petRef.current) ? SAD_SPEED_FACTOR : 1);
+        const speed = PET_SPEED * (petIsSad(petRef.current) || petRef.current?.sick ? SAD_SPEED_FACTOR : 1);
 
         if (current === "carried" || current === "study") {
           // Позицію задає мишка або кнопка уроку
@@ -567,16 +582,18 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
               capyDir.current = dx > 0 ? 1 : -1;
               capy.x += capyDir.current * Math.min(Math.abs(dx), PET_CHASE_SPEED * delta);
             }
-          } else if (current === "seek" && tangerineRef.current !== null) {
-            // Підходить так, щоб мандаринка опинилася під ротом, а не під животом
-            const fruitX = tangerineRef.current + FRUIT_W / 2;
+          } else if (current === "seek" && snackRef.current !== null) {
+            // Підходить так, щоб їжа опинилася під ротом, а не під животом.
+            // До їжі, яку дали, біжить, а не плентається
+            const fruitX = snackRef.current.x + FRUIT_W / 2;
+            const seekSpeed = snackRef.current.food ? PET_CHASE_SPEED : speed * 1.6;
             const dir = fruitX > capy.x + PET_W / 2 ? 1 : -1;
             const mouth = PET_W / 2 + (animalRef.current.mouth.x - PET_W / 2) * sizeRef.current;
             const target = clamp(fruitX - (dir > 0 ? mouth : PET_W - mouth), 0, maxX);
             const dx = target - capy.x;
             if (Math.abs(dx) > 2) {
               capyDir.current = dx > 0 ? 1 : -1;
-              capy.x += capyDir.current * Math.min(Math.abs(dx), speed * 1.6 * delta);
+              capy.x += capyDir.current * Math.min(Math.abs(dx), seekSpeed * delta);
             } else {
               // Дійшла до мандаринки. Ref міняємо теж, щоб не викликати setState щокадру
               capyDir.current = dir;
@@ -628,8 +645,16 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
 
     const [min, max] = DURATION[mood as AutoMood];
     const timer = setTimeout(() => {
-      const reward = MOOD_REWARD[mood as AutoMood];
+      // До їжі, яку дали, тваринка йде, скільки б не знадобилося
+      if (mood === "seek" && snackRef.current?.food) return;
+
+      const given = mood === "tangerine" ? snackRef.current?.food : null;
+      const reward = given ? { satiety: given.satiety, joy: given.joy } : MOOD_REWARD[mood as AutoMood];
       if (reward) change(reward);
+      if (mood === "tangerine") {
+        snackRef.current = null;
+        setSnack(null);
+      }
 
       const next = pickMood(mood, petRef.current);
       // Щоразу нова думка в бульбашці, а якщо чогось бракує — саме про це
@@ -673,13 +698,14 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
     };
   }, [mood, placeOnPerch, startFall, change]);
 
-  // Мандаринка на підлозі живе лише поки тваринка по неї йде або її їсть
+  // Їжа на підлозі живе лише поки тваринка по неї йде або її їсть.
+  // Сама тваринка знаходить мандаринку, а дану їжу не підміняє
   useEffect(() => {
     if (gameOn) return;
     if (mood === "seek") {
-      setTangerine(randomBetween(30, Math.max(40, window.innerWidth - 30)));
+      if (snackRef.current === null) setSnack({ x: randomBetween(30, Math.max(40, window.innerWidth - 30)), food: null });
     } else if (mood !== "tangerine") {
-      setTangerine(null);
+      setSnack(null);
     }
   }, [mood, gameOn]);
 
@@ -840,7 +866,9 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
     setPerchInfo(null);
     bedtime.current = false;
     setPoops([]);
-    setTangerine(null);
+    snackRef.current = null;
+    setSnack(null);
+    setFeedOpen(false);
     setShellX(null);
     capyPos.current.y = floorY();
     paintCapy();
@@ -856,7 +884,21 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       setPickerOpen(true);
       return;
     }
+    if (action === "heal") {
+      setMedicineOpen(true);
+      return;
+    }
     if (gameOn) return;
+
+    if (action === "feed") {
+      setFeedOpen(true);
+      return;
+    }
+
+    if (action === "play") {
+      setGamesOpen(true);
+      return;
+    }
 
     if (action === "clean") {
       change({ cleanliness: 5 * poops.length, joy: 5 });
@@ -872,16 +914,69 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
 
     if (BUSY_MOODS.has(moodRef.current)) return;
 
-    const target: AutoMood = action === "feed" ? "seek" : action === "bath" ? "bath" : action === "sleep" ? "sleep" : Math.random() < 0.5 ? "hop" : "chase";
+    const target: AutoMood = action === "bath" ? "bath" : "sleep";
     bedtime.current = action === "sleep";
 
     // Без анімацій тваринка спить на місці, тож догляд діє одразу
     if (reduceMotion && action !== "sleep") {
-      const reward = MOOD_REWARD[target === "seek" ? "tangerine" : target];
+      const reward = MOOD_REWARD[target];
       if (reward) change(reward);
       return;
     }
     switchMood(target);
+  };
+
+  /**
+   * Дали їжу з лотка. Впустили на тваринку або просто натиснули — їжа лягає під рот і тваринка одразу їсть,
+   * кинули деінде — падає на підлогу, і тваринка біжить до неї
+   */
+  const handleFeed = (food: Food, point: DropPoint) => {
+    if (gameOn || BUSY_MOODS.has(moodRef.current)) return;
+    bedtime.current = false;
+    if (reduceMotion) {
+      change({ satiety: food.satiety, joy: food.joy });
+      return;
+    }
+
+    const rect = capyRef.current?.getBoundingClientRect();
+    const onPet = !point || (rect && point.x >= rect.left - 15 && point.x <= rect.right + 15 && point.y >= rect.top - 30 && point.y <= rect.bottom + 15);
+    let x: number;
+    if (onPet || !point) {
+      const mouth = PET_W / 2 + (animalRef.current.mouth.x - PET_W / 2) * sizeRef.current;
+      x = capyPos.current.x + (capyDir.current > 0 ? mouth : PET_W - mouth) - FRUIT_W / 2;
+    } else {
+      x = point.x - FRUIT_W / 2;
+    }
+    const next = { x: clamp(x, 0, Math.max(0, window.innerWidth - FRUIT_W)), food };
+    snackRef.current = next;
+    setSnack(next);
+    switchMood("seek");
+  };
+
+  const closeFeed = useCallback(() => {
+    setFeedOpen(false);
+    // Фокус назад на «Годувати»: лоток зник разом з кнопкою, на якій був фокус
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#pet-panel button[aria-label="Годувати"]')?.focus());
+  }, []);
+
+  /** М'ячик: побігати за курсором або пострибати */
+  const playBall = () => {
+    if (gameOn || BUSY_MOODS.has(moodRef.current)) return;
+    bedtime.current = false;
+    const target: AutoMood = Math.random() < 0.5 ? "hop" : "chase";
+    if (reduceMotion) {
+      const reward = MOOD_REWARD[target];
+      if (reward) change(reward);
+      return;
+    }
+    switchMood(target);
+  };
+
+  const handleHeal = () => {
+    heal();
+    const id = ++heartId.current;
+    setHearts((current) => [...current, id]);
+    setTimeout(() => setHearts((current) => current.filter((heart) => heart !== id)), PETTED_MS);
   };
 
   const toggleGame = () => {
@@ -900,7 +995,9 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
     capyPos.current.y = floorY();
     setResult(null);
     setPoops([]);
-    setTangerine(null);
+    snackRef.current = null;
+    setSnack(null);
+    setFeedOpen(false);
     switchMood("walk");
     setCollected(0);
     setFruit([]);
@@ -927,7 +1024,8 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const asleep = !gameOn && !handled && (reduceMotion || mood === "sleep");
   const stepping = gameOn || (!asleep && (mood === "walk" || mood === "chase" || mood === "seek"));
   const calm = !gameOn && !asleep;
-  const sad = calm && petIsSad(pet) && !CHEERFUL_MOODS.has(mood);
+  const sick = pet?.sick ?? null;
+  const sad = calm && (petIsSad(pet) || !!sick) && !CHEERFUL_MOODS.has(mood);
   const speedNow = Math.min(GAME_CAPY_MAX_SPEED, GAME_CAPY_SPEED + collected * FRUIT_BOOST);
   const panelOpen = pet ? (savedPanelOpen ?? gameAvailable) : false;
 
@@ -954,7 +1052,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
                 <PetSprite
                   animal={animal}
                   stepping={stepping}
-                  fast={gameOn || mood === "chase"}
+                  fast={gameOn || mood === "chase" || (mood === "seek" && !!snack?.food)}
                   asleep={asleep}
                   chewing={calm && (mood === "eat" || mood === "tangerine")}
                   grass={calm && mood === "eat"}
@@ -1008,6 +1106,10 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
           <span className="critter-pop absolute left-1 -top-9 flex h-9 items-center justify-center whitespace-nowrap rounded-full bg-white px-2 text-sm font-bold text-gray-700 shadow-md">
             {perchInfo.now ? perchInfo.icon : "⏰ ще не час"}
           </span>
+        )}
+
+        {calm && sick && !["think", "sneeze", "butterfly", "stargaze"].includes(mood) && (
+          <span className="critter-pop absolute left-1/2 -top-6 text-base leading-none">{ILLNESSES[sick].emoji}</span>
         )}
 
         {hearts.map((id) => (
@@ -1064,10 +1166,16 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
           </div>
         ))}
 
-      {/* Мандаринка, яку тваринка знаходить у спокійному режимі */}
-      {tangerine !== null && !gameOn && (
-        <div aria-hidden="true" className="fixed z-30 pointer-events-none critter-pop" style={{ left: tangerine, bottom: FLOOR_GAP }}>
-          <Tangerine />
+      {/* Їжа на підлозі: мандаринка, яку тваринка знайшла, або те, що їй дали */}
+      {snack !== null && !gameOn && (
+        <div aria-hidden="true" className="fixed z-30 pointer-events-none critter-pop" style={{ left: snack.x, bottom: FLOOR_GAP }}>
+          {snack.food ? (
+            <span className="block text-center text-lg leading-none" style={{ width: FRUIT_W }}>
+              {snack.food.emoji}
+            </span>
+          ) : (
+            <Tangerine />
+          )}
         </div>
       )}
 
@@ -1081,7 +1189,9 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       ))}
 
       <div className="fixed bottom-4 left-4 z-50 flex flex-col items-start gap-2">
-        {pet && !gameOn && (
+        {pet && !gameOn && feedOpen && !egg && <FoodTray foods={FOODS[animalId]} onDrop={handleFeed} onClose={closeFeed} />}
+
+        {pet && !gameOn && !(feedOpen && !egg) && (
           <PetPanel
             pet={pet}
             animal={animal}
@@ -1106,6 +1216,13 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
               </p>
             )}
             <p className="mt-0.5 font-medium opacity-70">Збирай мандаринки — з ними тваринка швидша за крокодила!</p>
+            <button
+              type="button"
+              onClick={toggleGame}
+              className="mt-1.5 rounded-lg bg-red-600 px-3 py-1 text-xs font-bold hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300"
+            >
+              🐊 Зупинити гру
+            </button>
           </div>
         )}
 
@@ -1117,29 +1234,21 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
             {(result.time >= bestTime && result.time > 0) || (result.fruit >= bestFruit && result.fruit > 0) ? <p className="mt-0.5 opacity-80">Новий рекорд!</p> : null}
           </div>
         )}
-
-        {gameAvailable && !egg && lessonNow && (
-          <div className="rounded-xl bg-black/70 px-3 py-2 text-[11px] font-bold text-white shadow-lg">
-            <p>📚 Зараз урок</p>
-            <p className="mt-0.5 font-medium opacity-70">Гра буде доступна на перерві</p>
-          </div>
-        )}
-
-        {gameAvailable && !egg && (
-          <button
-            type="button"
-            onClick={toggleGame}
-            aria-pressed={gameOn}
-            disabled={lessonNow}
-            className={`rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300 ${
-              lessonNow ? "bg-gray-600 opacity-60 cursor-not-allowed" : gameOn ? "bg-red-600 hover:bg-red-700" : "bg-green-700 hover:bg-green-800"
-            }`}
-          >
-            {lessonNow ? "🐊 Гра після уроку" : gameOn ? "🐊 Зупинити гру" : "🐊 Гра з крокодилом"}
-          </button>
-        )}
       </div>
 
+      <GamesDialog
+        open={gamesOpen}
+        petEmoji={animal.emoji}
+        petName={animal.name}
+        crocAvailable={gameAvailable && !lessonNow}
+        onClose={() => setGamesOpen(false)}
+        onCroc={() => {
+          if (!gameOn) toggleGame();
+        }}
+        onBall={playBall}
+        onReward={change}
+      />
+      <MedicineDialog open={medicineOpen} sick={sick} petName={animal.name} onHeal={handleHeal} onClose={() => setMedicineOpen(false)} />
       <PetPicker open={pickerOpen} active={animalId} pets={pets} onChoose={handleChoose} onClose={() => setPickerOpen(false)} />
     </>
   );

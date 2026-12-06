@@ -2,9 +2,10 @@
 
 import React from "react";
 import { PET_STATS, PetState, petAgeDays, petGrowth, petStage } from "../../lib/usePet";
+import { ILLNESSES } from "./care";
 import { AnimalSpec } from "./types";
 
-export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study" | "hatch" | "choose";
+export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study" | "heal" | "hatch" | "choose";
 
 interface PetPanelProps {
   pet: PetState;
@@ -30,7 +31,7 @@ export default function PetPanel({ pet, animal, hatching, open, onToggle, onActi
   // Поки яйце, доглядати ще нема за ким: лише підказка й кнопка, щоб розбити його з клавіатури
   if (egg) {
     return (
-      <section aria-label={`Яйце: ${animal.name}`} className="w-60 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
+      <section aria-label={`Яйце: ${animal.name}`} className="w-72 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
         <h2 className="text-xs font-black">
           🥚 Яйце · {animal.emoji} {animal.name}
         </h2>
@@ -70,23 +71,28 @@ export default function PetPanel({ pet, animal, hatching, open, onToggle, onActi
         className={`flex items-center gap-2 rounded-xl bg-black/70 px-3 py-2 text-xs font-bold text-white shadow-lg hover:bg-black/80 ${FOCUS}`}
       >
         <span aria-hidden="true">{animal.emoji}</span> {animal.name}
-        {lowest < 30 && <span aria-label="Тваринці чогось бракує" className="size-2 rounded-full bg-red-500" />}
+        {pet.sick ? (
+          <span aria-label={`Хворіє: ${ILLNESSES[pet.sick].name}`}>{ILLNESSES[pet.sick].emoji}</span>
+        ) : (
+          lowest < 30 && <span aria-label="Тваринці чогось бракує" className="size-2 rounded-full bg-red-500" />
+        )}
       </button>
     );
   }
 
   const actions: { action: PetAction; emoji: string; label: string; disabled: boolean; hint?: string }[] = [
-    { action: "feed", emoji: "🍊", label: "Нагодувати", disabled: busy },
-    { action: "play", emoji: "⚽", label: "Погратися", disabled: busy },
+    { action: "feed", emoji: "🍊", label: "Годувати", disabled: busy },
+    { action: "play", emoji: "🎮", label: "Гратися", disabled: busy || lessonNow, hint: lessonNow ? "Зараз урок: ігри на перерві" : undefined },
     { action: "bath", emoji: "🛁", label: "Купати", disabled: busy },
-    { action: "sleep", emoji: "💤", label: "Вкласти спати", disabled: busy },
+    { action: "sleep", emoji: "💤", label: "Спати", disabled: busy },
     { action: "clean", emoji: "🧹", label: "Прибрати", disabled: poops === 0, hint: poops === 0 ? "Прибирати нічого" : undefined },
     { action: "study", emoji: "📚", label: "На урок", disabled: !lessonNow || busy, hint: !lessonNow ? "Зараз уроку немає" : undefined },
+    { action: "heal", emoji: "🩺", label: "Лікувати", disabled: !pet.sick, hint: !pet.sick ? "Тваринка здорова" : undefined },
     { action: "choose", emoji: "🔄", label: "Тваринка", disabled: busy },
   ];
 
   return (
-    <section id="pet-panel" aria-label={`Тамагочі: ${animal.name}`} className="w-60 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
+    <section id="pet-panel" aria-label={`Тамагочі: ${animal.name}`} className="w-72 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-xs font-black">
           <span aria-hidden="true">{animal.emoji}</span> {animal.name}
@@ -151,6 +157,12 @@ export default function PetPanel({ pet, animal, hatching, open, onToggle, onActi
         <span aria-hidden="true">📚</span> Знання: {pet.knowledge}
       </p>
 
+      {pet.sick && (
+        <p className="mt-1.5 rounded-lg bg-red-600/80 px-2 py-1 font-bold">
+          <span aria-hidden="true">{ILLNESSES[pet.sick].emoji}</span> Хворіє: {ILLNESSES[pet.sick].name.toLowerCase()}. Натисни «Лікувати»
+        </p>
+      )}
+
       <div className="mt-2 grid grid-cols-4 gap-1.5">
         {actions.map(({ action, emoji, label, disabled, hint }) => (
           <button
@@ -160,12 +172,14 @@ export default function PetPanel({ pet, animal, hatching, open, onToggle, onActi
             disabled={disabled}
             aria-label={label}
             title={hint ?? label}
-            className={`flex flex-col items-center rounded-lg bg-white/10 px-1 py-1.5 font-bold leading-tight transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
+            className={`flex min-w-0 flex-col items-center rounded-lg px-0.5 py-1.5 font-bold leading-tight transition ${
+              action === "heal" && !disabled ? "bg-red-600 hover:bg-red-500" : "bg-white/10 hover:bg-white/20"
+            } disabled:cursor-not-allowed disabled:opacity-40 ${FOCUS}`}
           >
             <span aria-hidden="true" className="text-base leading-none">
               {emoji}
             </span>
-            <span aria-hidden="true" className="mt-0.5 text-[10px]">
+            <span aria-hidden="true" className="mt-0.5 w-full break-words text-center text-[10px]">
               {label}
             </span>
           </button>

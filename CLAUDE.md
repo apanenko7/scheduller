@@ -21,7 +21,7 @@ npm run lint
 | [app/data/times.ts](app/data/times.ts) | сітки часу, спільні для днів |
 | [app/lib/schedule.ts](app/lib/schedule.ts) | типи розкладу і робота з часом уроку |
 | [app/lib/subjectIcons.ts](app/lib/subjectIcons.ts) | емодзі до назви предмета (за коренем слова) |
-| [app/components/Timetable.tsx](app/components/Timetable.tsx) | таблиця, підсвітка уроку, дзвінок |
+| [app/components/Timetable.tsx](app/components/Timetable.tsx) | таблиця, підсвітка уроку, дзвінок (кнопка вгорі праворуч, бо внизу ходить тваринка) |
 | [app/components/Headline.tsx](app/components/Headline.tsx) | шапка, годинник |
 | [app/components/FunFact.tsx](app/components/FunFact.tsx) | випадковий науковий факт або англійське слово з перекладом, кнопка «Ще» |
 | [app/components/StarrySky.tsx](app/components/StarrySky.tsx) | канвас: зірки, метеори, сонячна система в смузі шапки і рідкісні ракета/НЛО/супутник |
@@ -30,7 +30,12 @@ npm run lint
 | [app/components/pet/animals/](app/components/pet/animals/) | 12 описів тваринок (`AnimalSpec`), [index.ts](app/components/pet/animals/index.ts) — порядок і тваринка за замовчуванням |
 | [app/components/pet/types.ts](app/components/pet/types.ts) | `AnimalSpec`, `Palette`, `LegSpec`, `PartCtx` |
 | [app/components/pet/PetPanel.tsx](app/components/pet/PetPanel.tsx) | панель тамагочі: показники й кнопки догляду |
-| [app/components/pet/PetPicker.tsx](app/components/pet/PetPicker.tsx) | вікно вибору тваринки (нативний `<dialog>`) |
+| [app/components/pet/PetPicker.tsx](app/components/pet/PetPicker.tsx) | вікно вибору тваринки |
+| [app/components/pet/PetDialog.tsx](app/components/pet/PetDialog.tsx) | спільна обгортка модальних вікон (нативний `<dialog>`) |
+| [app/components/pet/FoodTray.tsx](app/components/pet/FoodTray.tsx) | лоток з їжею, перетягування їжі до тваринки |
+| [app/components/pet/GamesDialog.tsx](app/components/pet/GamesDialog.tsx), [games/](app/components/pet/games/) | вибір гри, хрестики-нулики, вікторина й питання до неї |
+| [app/components/pet/MedicineDialog.tsx](app/components/pet/MedicineDialog.tsx) | аптечка |
+| [app/components/pet/care.ts](app/components/pet/care.ts) | їжа кожної тваринки, хвороби, ліки |
 | [app/lib/usePet.ts](app/lib/usePet.ts) | стан тамагочі всіх тваринок: падіння показників, пауза, збереження |
 
 ## Дані розкладу
@@ -82,11 +87,17 @@ npm run lint
 
 ## Тамагочі
 
-Стан у `localStorage` під ключем `pets`: `{ active, pets: { [AnimalId]: PetState }, panelOpen }`. `PetState` — це `satiety`, `energy`, `joy`, `cleanliness` (0–100), `knowledge` (тільки росте), `bornAt`, `updatedAt`. Старий ключ `capybaraPet` (коли була лише капібара) при першому завантаженні переноситься в `pets` і видаляється. Швидкості падіння — константи вгорі [usePet.ts](app/lib/usePet.ts).
+Стан у `localStorage` під ключем `pets`: `{ active, pets: { [AnimalId]: PetState }, panelOpen }`. `PetState` — це `satiety`, `energy`, `joy`, `cleanliness` (0–100), `knowledge` (тільки росте), `bornAt`, `sick`, `updatedAt`. Старий ключ `capybaraPet` (коли була лише капібара) при першому завантаженні переноситься в `pets` і видаляється. Швидкості падіння — константи вгорі [usePet.ts](app/lib/usePet.ts).
 
 - Показники падають раз на 10 с. **Під час уроку (`isLessonNow`) вони не падають.** За час, поки сторінка закрита, віднімається не більше ніж за 6 годин і не нижче 20: тваринка не помирає, лише сумує.
-- Догляд іде через наявні настрої: годування — `seek` → `tangerine`, купання — `bath`, гра — `hop`/`chase`, сон — `sleep`. Показник росте, **коли настрій завершився** (`MOOD_REWARD` у Pet.tsx). Тому перерваний настрій нічого не дає. З `prefers-reduced-motion` догляд діє одразу.
+- Догляд іде через наявні настрої: годування — `seek` → `tangerine`, купання — `bath`, м'ячик — `hop`/`chase`, сон — `sleep`. Показник росте, **коли настрій завершився** (`MOOD_REWARD` у Pet.tsx). Тому перерваний настрій нічого не дає. З `prefers-reduced-motion` догляд діє одразу.
 - Чого бракує, те `pickMood` вибирає частіше. У бульбашці `think` тваринка мріє саме про це.
+
+### Їжа, ігри, лікування
+
+- **Годування.** «Годувати» замінює панель на лоток `FoodTray` з чотирма стравами саме цієї тваринки (`FOODS` у `care.ts`). Лоток не модальний, щоб тваринку було видно. Їжу перетягують pointer events (миша й палець однаково). Впустили на тваринку, просто натиснули або дали з клавіатури — їжа лягає під рот, і тваринка їсть одразу. Кинули деінде — їжа падає на підлогу, і тваринка біжить до неї (`seek` зі швидкістю погоні, без тайм-ауту). Їжа на підлозі — це `snack` (`food: null` означає мандаринку, яку тваринка знайшла сама). Нагорода — ситість і настрій з опису страви.
+- **Ігри.** «Гратися» відкриває `GamesDialog`. Гра з крокодилом запускається звідти, окремої кнопки в куті більше немає. Під час гри зупиняє її кнопка в табличці з рахунком. Хрестики-нулики (тваринка ходить своїм емодзі і не завжди блокує) і вікторина (5 випадкових питань з `quizQuestions.ts`, у кожному питанні перша відповідь правильна) йдуть прямо у вікні. М'ячик — це колишнє «Погратися» (`hop`/`chase`). **Під час уроку кнопка «Гратися» вимкнена.**
+- **Хвороби.** У тіку `usePet` тваринка може захворіти: доглянута — рідко, брудна, голодна чи втомлена — приблизно раз на пів години. Під час уроку й у яйці не хворіє. Хвора сумує, повільніше ходить, частіше спить, енергія й настрій падають у 1,5 раза швидше, над головою видно значок хвороби. «Лікувати» відкриває аптечку: за симптомом треба вибрати правильні ліки (`cure` у `ILLNESSES`). Неправильні не шкодять.
 
 ### Яйце і ріст
 
