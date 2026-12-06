@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import React, { useEffect, useState, useRef } from "react";
-import { DaySchedule, LessonOption, NO_LINK, activeOptionIndex, isWithinLesson, lessonOptions, normalizeDay } from "../lib/schedule";
+import { DaySchedule, LessonOption, NO_LINK, PLACEHOLDER, activeOptionIndex, isWithinLesson, lessonOptions, normalizeDay } from "../lib/schedule";
 import { subjectIcon } from "../lib/subjectIcons";
 import { isMobileDevice, openInZoomApp, zoomAppLink } from "../lib/zoom";
 
@@ -18,11 +18,39 @@ const lessonTone = (option: LessonOption, isToday: boolean) => {
   return isToday ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-white text-gray-700 border border-gray-100 hover:border-blue-400";
 };
 
-function LessonButton({ option, active, isToday, compact, muted, withIcon }: { option: LessonOption; active: boolean; isToday: boolean; compact: boolean; muted?: boolean; withIcon?: boolean }) {
+/** Куди капібара може сісти: день, номер слота і чи цей урок іде зараз */
+interface LessonSlot {
+  day: string;
+  index: number;
+  now: boolean;
+}
+
+function LessonButton({
+  option,
+  active,
+  isToday,
+  compact,
+  muted,
+  withIcon,
+  slot,
+}: {
+  option: LessonOption;
+  active: boolean;
+  isToday: boolean;
+  compact: boolean;
+  muted?: boolean;
+  withIcon?: boolean;
+  slot: LessonSlot;
+}) {
   // У рядку з кількох кнопок місця вдвічі менше, тому шрифт дрібніший
   const size = compact ? "text-xs p-1.5 flex-1 min-w-0" : "text-md p-2";
   const shared = `${size} font-black rounded-lg text-center transition-all shadow-sm`;
   const icon = withIcon ? subjectIcon(option.subject) : "";
+  // Прочерк-заглушка — не урок, на нього капібара не сідає
+  const slotData =
+    option.subject && option.subject !== PLACEHOLDER
+      ? { "data-lesson-day": slot.day, "data-lesson-index": slot.index, "data-lesson-now": String(slot.now), "data-lesson-subject": option.subject }
+      : {};
   const label = (
     <>
       {icon && (
@@ -35,7 +63,7 @@ function LessonButton({ option, active, isToday, compact, muted, withIcon }: { o
   );
 
   if (option.link === NO_LINK) {
-    return <span className={`${shared} ${muted ? "opacity-40" : "opacity-70"} ${active ? "bg-yellow-400 text-yellow-900 scale-105" : lessonTone(option, isToday)}`}>{label}</span>;
+    return <span {...slotData} className={`${shared} ${muted ? "opacity-40" : "opacity-70"} ${active ? "bg-yellow-400 text-yellow-900 scale-105" : lessonTone(option, isToday)}`}>{label}</span>;
   }
 
   const appLink = zoomAppLink(option.link);
@@ -53,6 +81,7 @@ function LessonButton({ option, active, isToday, compact, muted, withIcon }: { o
       target="_blank"
       href={option.link}
       onClick={handleClick}
+      {...slotData}
       className={`${shared} ${muted ? "opacity-40" : ""} ${active ? "bg-yellow-400 text-yellow-900 hover:bg-yellow-500 scale-105" : lessonTone(option, isToday)}`}
     >
       {label}
@@ -257,6 +286,7 @@ export default function Timetable({ scheduleData, withIcons }: TimetableProps) {
                                       compact={alternating}
                                       muted={alternating && !isThisWeek}
                                       withIcon={withIcons}
+                                      slot={{ day: dayData.day, index: idx, now: active && isThisWeek }}
                                     />
                                   );
                                 })}

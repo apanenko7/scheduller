@@ -1,15 +1,23 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import CapybaraSprite, { CAPY_H, CAPY_W } from "./CapybaraSprite";
+import CapybaraSprite, { CAPY_FEET_Y, CAPY_H, CAPY_SCRUFF, CAPY_W } from "./CapybaraSprite";
 import CrocodileSprite, { CROC_H, CROC_W } from "./CrocodileSprite";
+import PetPanel, { PetAction } from "./PetPanel";
 import { DaySchedule, isLessonNow } from "../lib/schedule";
+import { subjectIcon } from "../lib/subjectIcons";
+import { PetChange, PetState, petIsSad, petNeed, usePet } from "../lib/usePet";
 
-type Mood = "walk" | "sleep" | "eat" | "chase" | "seek" | "tangerine" | "poop" | "bath" | "hop" | "butterfly" | "think" | "sneeze" | "stargaze";
+/** Настрої, які капібара вибирає сама */
+type AutoMood = "walk" | "sleep" | "eat" | "chase" | "seek" | "tangerine" | "poop" | "bath" | "hop" | "butterfly" | "think" | "sneeze" | "stargaze";
+/** carried — у руці, fall — падає після того, як відпустили, study — сидить на уроці */
+type Mood = AutoMood | "carried" | "fall" | "study";
 
 const FLOOR_GAP = 10;
 const PET_SPEED = 38;
 const PET_CHASE_SPEED = 135;
+/** Сумна капібара плентається повільніше */
+const SAD_SPEED_FACTOR = 0.6;
 
 const GAME_CAPY_SPEED = 250;
 const GAME_CAPY_MAX_SPEED = 470;
@@ -17,7 +25,7 @@ const FRUIT_BOOST = 22; // кожна зібрана мандаринка дод
 const CROC_START_SPEED = 145;
 const CROC_RAMP = 6; // на скільки px/s крокодил прискорюється за кожну секунду гри
 const CROC_MAX_SPEED = 430;
-const CATCH_DISTANCE = 30;
+const CATCH_DISTANCE = 45;
 const CROC_TURN = 3.2; // як швидко крокодил доводить курс до цілі: менше — ширші розвороти
 const CROC_LUNGE_RANGE = 150;
 const CROC_LUNGE_BOOST = 1.7;
@@ -25,7 +33,7 @@ const CROC_LUNGE_MS = 380;
 const CROC_LUNGE_COOLDOWN = 2200;
 const CROC_MAX_TILT = 0.45; // радіан: нахил тулуба вгору-вниз по курсу
 
-/** Гра керується курсором миші, тож на сенсорних і вузьких екранах її не показуємо */
+/** Гра й перетягування керуються мишею, тож на сенсорних і вузьких екранах їх немає */
 const NO_GAME_QUERY = "(pointer: coarse), (max-width: 767px)";
 
 const FRUIT_W = 18;
@@ -34,7 +42,10 @@ const FRUIT_MAX = 3;
 const FRUIT_TTL = 9000;
 const FRUIT_TICK = 700;
 const FRUIT_SPAWN_CHANCE = 0.6;
-const COLLECT_DISTANCE = 30;
+const COLLECT_DISTANCE = 45;
+
+/** Де в спрайті рот, якщо морда праворуч: ним капібара бере мандаринку */
+const MOUTH_X = 86;
 
 const MAX_POOPS = 6;
 const POOP_LIFETIME = 18000;
@@ -42,7 +53,21 @@ const LESSON_CHECK_MS = 5000;
 const BEST_TIME_KEY = "capybaraBestScore";
 const BEST_FRUIT_KEY = "capybaraBestFruit";
 
-const DURATION: Record<Mood, [number, number]> = {
+/** Скільки пікселів треба протягнути, щоб це було перетягування, а не клік-погладжування */
+const DRAG_THRESHOLD = 5;
+const GRAVITY = 2400;
+/** Швидше за це капібара ще раз підскакує від підлоги */
+const BOUNCE_MIN_SPEED = 260;
+const BOUNCE = 0.32;
+const MAX_SWING = 28; // градусів: наскільки капібару заносить у руці
+/** На неточному уроці посидить стільки й зістрибне */
+const WRONG_LESSON_MS: [number, number] = [15000, 20000];
+const STUDY_TICK_MS = 60_000;
+const PETTED_MS = 1200;
+/** Прокинеться сама, коли енергія відновиться до цього рівня */
+const RESTED_ENERGY = 95;
+
+const DURATION: Record<AutoMood, [number, number]> = {
   walk: [3500, 7000],
   sleep: [5000, 10000],
   eat: [3000, 5500],
@@ -58,7 +83,7 @@ const DURATION: Record<Mood, [number, number]> = {
   stargaze: [4000, 7000],
 };
 
-const MOOD_POOL: Mood[] = [
+const MOOD_POOL: AutoMood[] = [
   "walk",
   "walk",
   "walk",
@@ -77,6 +102,22 @@ const MOOD_POOL: Mood[] = [
   "stargaze",
 ];
 
+/** Що дає тамагочі завершений настрій: доїла, вимилася, награлася */
+const MOOD_REWARD: Partial<Record<AutoMood, PetChange>> = {
+  eat: { satiety: 8 },
+  tangerine: { satiety: 30, joy: 4 },
+  bath: { cleanliness: 60, joy: 5 },
+  hop: { joy: 20, energy: -6 },
+  chase: { joy: 20, energy: -8 },
+  butterfly: { joy: 6 },
+  stargaze: { joy: 4 },
+};
+
+/** Під час цих настроїв капібара зайнята, і догляд з панелі почекає */
+const BUSY_MOODS = new Set<Mood>(["carried", "fall", "study"]);
+/** А під час цих вона не сумує на виду: зайнята приємним */
+const CHEERFUL_MOODS = new Set<Mood>(["bath", "eat", "tangerine", "hop", "chase", "study", "carried", "fall", "poop", "sleep"]);
+
 // Про що мріє капібара в бульбашці думок
 const THOUGHTS = ["🍊", "🍉", "🪐", "⭐", "📚", "🛁", "🐊", "🌈", "🍎", "💤"];
 
@@ -92,11 +133,27 @@ interface Fruit {
   bornAt: number;
 }
 
+interface Perch {
+  el: HTMLElement;
+  /** Чи урок іде саме зараз: тільки тоді капібара набирається знань */
+  now: boolean;
+  icon: string;
+}
+
 const randomBetween = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
 
-const pickMood = (current: Mood) => {
-  const options = MOOD_POOL.filter((mood) => mood !== current);
+/** Наступний настрій. Чого капібарі бракує, того вона й шукає частіше */
+const pickMood = (current: Mood, pet: PetState | null) => {
+  const pool = [...MOOD_POOL];
+  if (pet) {
+    if (pet.satiety < 45) pool.push("seek", "seek", "eat", "eat");
+    if (pet.energy < 35) pool.push("sleep", "sleep", "sleep");
+    if (pet.cleanliness < 45) pool.push("bath", "bath");
+    if (pet.joy > 70) pool.push("hop");
+    if (petNeed(pet)) pool.push("think", "think");
+  }
+  const options = pool.filter((mood) => mood !== current);
   return options[Math.floor(Math.random() * options.length)];
 };
 
@@ -126,20 +183,30 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
   const [bestTime, setBestTime] = useState(0);
   const [bestFruit, setBestFruit] = useState(0);
   const [result, setResult] = useState<{ time: number; fruit: number } | null>(null);
+  const [perchInfo, setPerchInfo] = useState<{ icon: string; now: boolean } | null>(null);
+  const [petted, setPetted] = useState(false);
+  const [hearts, setHearts] = useState<number[]>([]);
+
+  const { pet, change, setPanelOpen } = usePet({ paused: lessonNow, sleeping: mood === "sleep" && !gameOn, poops: poops.length });
 
   const capyRef = useRef<HTMLDivElement>(null);
+  const swingRef = useRef<HTMLDivElement>(null);
+  const turnRef = useRef<HTMLDivElement>(null);
   const capyFaceRef = useRef<HTMLDivElement>(null);
   const crocRef = useRef<HTMLDivElement>(null);
   const crocFaceRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<HTMLSpanElement>(null);
 
   const moodRef = useRef<Mood>("walk");
+  const petRef = useRef<PetState | null>(null);
+  const reduceMotionRef = useRef(false);
   const tangerineRef = useRef<number | null>(null);
   const fruitRef = useRef<Fruit[]>([]);
   const collectedRef = useRef(0);
   const capyPos = useRef({ x: 0, y: 0 });
   const crocPos = useRef({ x: 0, y: 0 });
   const capyDir = useRef<1 | -1>(1);
+  const paintedDir = useRef<1 | -1>(1);
   const crocDir = useRef<1 | -1>(1);
   const crocVel = useRef({ x: 0, y: 0 });
   const crocTilt = useRef(0);
@@ -150,16 +217,50 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
   const caught = useRef(false);
   const poopId = useRef(0);
   const fruitId = useRef(0);
+  const heartId = useRef(0);
+  const fallVel = useRef(0);
+  const carryVel = useRef(0);
+  const swing = useRef(0);
+  const perch = useRef<Perch | null>(null);
+  /** Вклали спати з панелі: спить, поки не відновить енергію або поки не розбудять */
+  const bedtime = useRef(false);
 
   useEffect(() => {
     moodRef.current = mood;
   }, [mood]);
 
   useEffect(() => {
+    petRef.current = pet;
+  }, [pet]);
+
+  useEffect(() => {
+    reduceMotionRef.current = reduceMotion;
+  }, [reduceMotion]);
+
+  useEffect(() => {
     tangerineRef.current = tangerine;
   }, [tangerine]);
 
   const floorY = () => window.innerHeight - CAPY_H - FLOOR_GAP;
+
+  /**
+   * Пише позицію й розворот прямо в DOM. Розворот не миттєвий:
+   * на мить стискається по ширині, ніби обертається боком
+   */
+  const paintCapy = useCallback(() => {
+    if (capyRef.current) capyRef.current.style.transform = `translate3d(${capyPos.current.x}px, ${capyPos.current.y}px, 0)`;
+    if (capyFaceRef.current) capyFaceRef.current.style.transform = `scaleX(${capyDir.current})`;
+
+    const turn = turnRef.current;
+    if (paintedDir.current !== capyDir.current) {
+      paintedDir.current = capyDir.current;
+      if (turn && !reduceMotionRef.current) {
+        turn.classList.remove("capybara-turn");
+        void turn.offsetWidth; // перезапуск анімації
+        turn.classList.add("capybara-turn");
+      }
+    }
+  }, []);
 
   // Стартові координати, курсор, реакція на prefers-reduced-motion
   useEffect(() => {
@@ -176,6 +277,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     capyPos.current = { x: Math.random() * Math.max(0, window.innerWidth - CAPY_W), y: floorY() };
     crocPos.current = { x: -CROC_W, y: floorY() };
     pointer.current = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    paintCapy();
     setBestTime(Number(localStorage.getItem(BEST_TIME_KEY)) || 0);
     setBestFruit(Number(localStorage.getItem(BEST_FRUIT_KEY)) || 0);
     setReady(true);
@@ -190,7 +292,7 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
       media.removeEventListener("change", syncMedia);
       noGame.removeEventListener("change", syncGame);
     };
-  }, []);
+  }, [paintCapy]);
 
   const finishGame = useCallback((time: number, fruitCount: number) => {
     setGameOn(false);
@@ -210,18 +312,85 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     });
   }, []);
 
+  const switchMood = useCallback((next: Mood) => {
+    moodRef.current = next;
+    setMood(next);
+  }, []);
+
+  /** Відпустили не над уроком або урок скінчився: падає вниз на підлогу */
+  const startFall = useCallback(() => {
+    perch.current = null;
+    setPerchInfo(null);
+    fallVel.current = 0;
+    if (reduceMotionRef.current) {
+      capyPos.current.y = floorY();
+      paintCapy();
+      switchMood("walk");
+      return;
+    }
+    switchMood("fall");
+  }, [paintCapy, switchMood]);
+
+  /** Сідає на верхній край кнопки уроку, з правого боку, щоб не закривати назву предмета */
+  const placeOnPerch = useCallback(() => {
+    const seat = perch.current;
+    if (!seat) return;
+    if (!seat.el.isConnected) {
+      startFall();
+      return;
+    }
+    const rect = seat.el.getBoundingClientRect();
+    capyPos.current = {
+      x: clamp(rect.right - CAPY_W + 6, 0, Math.max(0, window.innerWidth - CAPY_W)),
+      y: rect.top - CAPY_FEET_Y + 1,
+    };
+    paintCapy();
+  }, [paintCapy, startFall]);
+
+  const sitOn = useCallback(
+    (el: HTMLElement) => {
+      const now = el.dataset.lessonNow === "true";
+      const icon = subjectIcon(el.dataset.lessonSubject ?? "") || "📚";
+      perch.current = { el, now, icon };
+      setPerchInfo({ icon, now });
+      bedtime.current = false;
+      // Мордою до назви предмета
+      capyDir.current = -1;
+      placeOnPerch();
+      switchMood("study");
+    },
+    [placeOnPerch, switchMood],
+  );
+
   // Головний цикл руху: позиції пишемо в DOM напряму, щоб не смикати React щокадру
   useEffect(() => {
-    if (reduceMotion && !gameOn) return;
+    if (reduceMotion && !gameOn) {
+      paintCapy();
+      return;
+    }
 
     let frame = 0;
     let last = performance.now();
 
     const paint = () => {
-      if (capyRef.current) capyRef.current.style.transform = `translate3d(${capyPos.current.x}px, ${capyPos.current.y}px, 0)`;
-      if (capyFaceRef.current) capyFaceRef.current.style.transform = `scaleX(${capyDir.current})`;
+      paintCapy();
       if (crocRef.current) crocRef.current.style.transform = `translate3d(${crocPos.current.x}px, ${crocPos.current.y}px, 0)`;
       if (crocFaceRef.current) crocFaceRef.current.style.transform = `scaleX(${crocDir.current}) rotate(${crocTilt.current}rad)`;
+    };
+
+    // У руці капібару заносить у бік, протилежний рухові, і вона погойдується за загривок
+    const paintSwing = (delta: number) => {
+      const carried = moodRef.current === "carried";
+      const target = carried ? clamp(carryVel.current * 0.03, -MAX_SWING, MAX_SWING) : 0;
+      carryVel.current *= Math.exp(-6 * delta);
+      swing.current += (target - swing.current) * Math.min(1, 10 * delta);
+      if (Math.abs(swing.current) < 0.05 && !carried) swing.current = 0;
+
+      const el = swingRef.current;
+      if (!el) return;
+      const scruffX = capyDir.current > 0 ? CAPY_SCRUFF.x : CAPY_W - CAPY_SCRUFF.x;
+      el.style.transformOrigin = `${scruffX}px ${CAPY_SCRUFF.y}px`;
+      el.style.transform = swing.current ? `rotate(${swing.current}deg)` : "";
     };
 
     const loop = (time: number) => {
@@ -306,39 +475,65 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
           return;
         }
       } else {
-        capy.y = floorY();
-        capy.x = Math.min(capy.x, maxX);
+        const current = moodRef.current;
+        const speed = PET_SPEED * (petIsSad(petRef.current) ? SAD_SPEED_FACTOR : 1);
 
-        if (moodRef.current === "walk") {
-          capy.x += capyDir.current * PET_SPEED * delta;
-          if (capy.x <= 0) {
-            capy.x = 0;
-            capyDir.current = 1;
-          } else if (capy.x >= maxX) {
-            capy.x = maxX;
-            capyDir.current = -1;
+        if (current === "carried" || current === "study") {
+          // Позицію задає мишка або кнопка уроку
+        } else if (current === "fall") {
+          const floor = floorY();
+          fallVel.current += GRAVITY * delta;
+          capy.y += fallVel.current * delta;
+          if (capy.y >= floor) {
+            capy.y = floor;
+            if (fallVel.current > BOUNCE_MIN_SPEED) {
+              fallVel.current = -fallVel.current * BOUNCE;
+            } else {
+              fallVel.current = 0;
+              moodRef.current = "walk";
+              setMood("walk");
+            }
           }
-        } else if (moodRef.current === "chase") {
-          const target = clamp(pointer.current.x - CAPY_W / 2, 0, maxX);
-          const dx = target - capy.x;
-          if (Math.abs(dx) > 1) {
-            capyDir.current = dx > 0 ? 1 : -1;
-            capy.x += capyDir.current * Math.min(Math.abs(dx), PET_CHASE_SPEED * delta);
-          }
-        } else if (moodRef.current === "seek" && tangerineRef.current !== null) {
-          const target = clamp(tangerineRef.current - CAPY_W / 2, 0, maxX);
-          const dx = target - capy.x;
-          if (Math.abs(dx) > 2) {
-            capyDir.current = dx > 0 ? 1 : -1;
-            capy.x += capyDir.current * Math.min(Math.abs(dx), PET_SPEED * 1.6 * delta);
-          } else {
-            // Дійшла до мандаринки. Ref міняємо теж, щоб не викликати setState щокадру
-            moodRef.current = "tangerine";
-            setMood("tangerine");
+        } else {
+          capy.y = floorY();
+          capy.x = Math.min(capy.x, maxX);
+
+          if (current === "walk") {
+            capy.x += capyDir.current * speed * delta;
+            if (capy.x <= 0) {
+              capy.x = 0;
+              capyDir.current = 1;
+            } else if (capy.x >= maxX) {
+              capy.x = maxX;
+              capyDir.current = -1;
+            }
+          } else if (current === "chase") {
+            const target = clamp(pointer.current.x - CAPY_W / 2, 0, maxX);
+            const dx = target - capy.x;
+            if (Math.abs(dx) > 1) {
+              capyDir.current = dx > 0 ? 1 : -1;
+              capy.x += capyDir.current * Math.min(Math.abs(dx), PET_CHASE_SPEED * delta);
+            }
+          } else if (current === "seek" && tangerineRef.current !== null) {
+            // Підходить так, щоб мандаринка опинилася під ротом, а не під животом
+            const fruitX = tangerineRef.current + FRUIT_W / 2;
+            const dir = fruitX > capy.x + CAPY_W / 2 ? 1 : -1;
+            const target = clamp(fruitX - (dir > 0 ? MOUTH_X : CAPY_W - MOUTH_X), 0, maxX);
+            const dx = target - capy.x;
+            if (Math.abs(dx) > 2) {
+              capyDir.current = dx > 0 ? 1 : -1;
+              capy.x += capyDir.current * Math.min(Math.abs(dx), speed * 1.6 * delta);
+            } else {
+              // Дійшла до мандаринки. Ref міняємо теж, щоб не викликати setState щокадру
+              capyDir.current = dir;
+              moodRef.current = "tangerine";
+              setMood("tangerine");
+            }
           }
         }
       }
 
+      paintSwing(delta);
       paint();
       frame = requestAnimationFrame(loop);
     };
@@ -346,16 +541,21 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     paint();
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [gameOn, reduceMotion, finishGame]);
+  }, [gameOn, reduceMotion, finishGame, paintCapy]);
 
   // Під час уроку гра недоступна: setState з тим самим значенням React відкидає,
-  // тому щоп'ятисекундна перевірка не викликає лишніх перемальовувань
+  // тому щоп'ятисекундна перевірка не викликає лишніх перемальовувань.
+  // Коли урок скінчився, капібара зістрибує з парти
   useEffect(() => {
-    const check = () => setLessonNow(isLessonNow(scheduleData, new Date()));
+    const check = () => {
+      const now = isLessonNow(scheduleData, new Date());
+      setLessonNow(now);
+      if (!now && moodRef.current === "study" && perch.current?.now) startFall();
+    };
     check();
     const timer = setInterval(check, LESSON_CHECK_MS);
     return () => clearInterval(timer);
-  }, [scheduleData]);
+  }, [scheduleData, startFall]);
 
   // Якщо урок почався посеред гри або екран став сенсорним чи вузьким,
   // гра зупиняється без запису результату
@@ -366,18 +566,57 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     fruitRef.current = [];
   }, [lessonNow, gameAvailable, gameOn]);
 
-  // Настрій змінюється сам, поки гра не увімкнена
+  // Настрій змінюється сам, поки гра не увімкнена. Завершений настрій годує тамагочі
   useEffect(() => {
-    if (gameOn || reduceMotion) return;
-    const [min, max] = DURATION[mood];
+    if (gameOn || reduceMotion || !(mood in DURATION)) return;
+    if (mood === "sleep" && bedtime.current) return;
+
+    const [min, max] = DURATION[mood as AutoMood];
     const timer = setTimeout(() => {
-      const next = pickMood(mood);
-      // Щоразу нова думка в бульбашці
-      if (next === "think") setThought(THOUGHTS[Math.floor(Math.random() * THOUGHTS.length)]);
-      setMood(next);
+      const reward = MOOD_REWARD[mood as AutoMood];
+      if (reward) change(reward);
+
+      const next = pickMood(mood, petRef.current);
+      // Щоразу нова думка в бульбашці, а якщо чогось бракує — саме про це
+      if (next === "think") setThought(petNeed(petRef.current)?.emoji ?? THOUGHTS[Math.floor(Math.random() * THOUGHTS.length)]);
+      switchMood(next);
     }, randomBetween(min, max));
     return () => clearTimeout(timer);
-  }, [mood, gameOn, reduceMotion]);
+  }, [mood, gameOn, reduceMotion, change, switchMood]);
+
+  // Вклали спати: прокидається сама, коли відпочила
+  useEffect(() => {
+    if (mood !== "sleep") return;
+    const timer = setInterval(() => {
+      if (bedtime.current && (petRef.current?.energy ?? 100) >= RESTED_ENERGY) {
+        bedtime.current = false;
+        switchMood("walk");
+      }
+    }, LESSON_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [mood, switchMood]);
+
+  // Сидить на уроці: тримається за кнопку під час прокрутки, набирається знань,
+  // а на неточному уроці трохи посидить і зістрибне
+  useEffect(() => {
+    if (mood !== "study") return;
+    const seat = perch.current;
+    if (!seat) return;
+
+    window.addEventListener("scroll", placeOnPerch, true);
+    window.addEventListener("resize", placeOnPerch);
+
+    const timer = seat.now
+      ? setInterval(() => change({ knowledge: 1, joy: 2 }), STUDY_TICK_MS)
+      : setTimeout(startFall, randomBetween(...WRONG_LESSON_MS));
+
+    return () => {
+      window.removeEventListener("scroll", placeOnPerch, true);
+      window.removeEventListener("resize", placeOnPerch);
+      clearInterval(timer);
+      clearTimeout(timer);
+    };
+  }, [mood, placeOnPerch, startFall, change]);
 
   // Мандаринка на підлозі живе лише поки капібара по неї йде або її їсть
   useEffect(() => {
@@ -418,16 +657,132 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     return () => clearInterval(tick);
   }, [gameOn]);
 
-  // Купка з'являється не одразу, а трохи згодом, і потім тане
+  // Купка з'являється не одразу, а трохи згодом позаду капібари, і потім тане
   useEffect(() => {
     if (mood !== "poop" || gameOn) return;
     const drop = setTimeout(() => {
       const id = ++poopId.current;
-      setPoops((current) => [...current, { id, x: capyPos.current.x + CAPY_W / 2 - 20 }].slice(-MAX_POOPS));
+      const x = capyPos.current.x + CAPY_W / 2 - capyDir.current * 32 - 7;
+      setPoops((current) => [...current, { id, x }].slice(-MAX_POOPS));
       setTimeout(() => setPoops((current) => current.filter((poop) => poop.id !== id)), POOP_LIFETIME);
     }, 900);
     return () => clearTimeout(drop);
   }, [mood, gameOn]);
+
+  /** Короткий клік без руху: погладити, а сплячу — розбудити */
+  const handleTap = () => {
+    if (moodRef.current === "sleep") {
+      bedtime.current = false;
+      switchMood("walk");
+      return;
+    }
+    change({ joy: 3 });
+    setPetted(true);
+    setTimeout(() => setPetted(false), PETTED_MS);
+    const id = ++heartId.current;
+    setHearts((current) => [...current, id]);
+    setTimeout(() => setHearts((current) => current.filter((heart) => heart !== id)), PETTED_MS);
+  };
+
+  /** Урок під точкою відпускання: під курсором або під лапами капібари */
+  const findLesson = (clientX: number, clientY: number) => {
+    const feet = { x: capyPos.current.x + CAPY_W / 2, y: capyPos.current.y + CAPY_FEET_Y };
+    for (const [x, y] of [
+      [clientX, clientY],
+      [feet.x, feet.y],
+    ]) {
+      for (const el of document.elementsFromPoint(x, y)) {
+        const slot = el.closest<HTMLElement>("[data-lesson-index]");
+        if (slot) return slot;
+      }
+    }
+    return null;
+  };
+
+  const dragEnabled = ready && gameAvailable && !gameOn;
+
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (!dragEnabled || event.button !== 0) return;
+    event.preventDefault();
+
+    const start = { x: event.clientX, y: event.clientY };
+    let moved = false;
+    let lastX = event.clientX;
+    let lastT = performance.now();
+
+    const move = (e: PointerEvent) => {
+      if (!moved) {
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_THRESHOLD) return;
+        moved = true;
+        perch.current = null;
+        setPerchInfo(null);
+        bedtime.current = false;
+        carryVel.current = 0;
+        switchMood("carried");
+      }
+
+      const scruffX = capyDir.current > 0 ? CAPY_SCRUFF.x : CAPY_W - CAPY_SCRUFF.x;
+      capyPos.current = {
+        x: clamp(e.clientX - scruffX, 0, Math.max(0, window.innerWidth - CAPY_W)),
+        y: clamp(e.clientY - CAPY_SCRUFF.y, 0, floorY()),
+      };
+
+      const now = performance.now();
+      const dt = now - lastT;
+      if (dt > 0) carryVel.current = carryVel.current * 0.7 + ((e.clientX - lastX) / dt) * 1000 * 0.3;
+      lastX = e.clientX;
+      lastT = now;
+      paintCapy();
+    };
+
+    const finish = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+
+      if (!moved) {
+        if (e.type === "pointerup") handleTap();
+        return;
+      }
+
+      const lesson = e.type === "pointerup" ? findLesson(e.clientX, e.clientY) : null;
+      if (lesson) sitOn(lesson);
+      else startFall();
+    };
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  };
+
+  const handleAction = (action: PetAction) => {
+    if (gameOn) return;
+
+    if (action === "clean") {
+      change({ cleanliness: 5 * poops.length, joy: 5 });
+      setPoops([]);
+      return;
+    }
+
+    if (action === "study") {
+      const lesson = document.querySelector<HTMLElement>('[data-lesson-now="true"]');
+      if (lesson) sitOn(lesson);
+      return;
+    }
+
+    if (BUSY_MOODS.has(moodRef.current)) return;
+
+    const target: AutoMood = action === "feed" ? "seek" : action === "bath" ? "bath" : action === "sleep" ? "sleep" : Math.random() < 0.5 ? "hop" : "chase";
+    bedtime.current = action === "sleep";
+
+    // Без анімацій капібара спить на місці, тож догляд діє одразу
+    if (reduceMotion && action !== "sleep") {
+      const reward = MOOD_REWARD[target === "seek" ? "tangerine" : target];
+      if (reward) change(reward);
+      return;
+    }
+    switchMood(target);
+  };
 
   const toggleGame = () => {
     if (gameOn) {
@@ -439,10 +794,14 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
 
     if (lessonNow) return;
 
+    perch.current = null;
+    setPerchInfo(null);
+    bedtime.current = false;
+    capyPos.current.y = floorY();
     setResult(null);
     setPoops([]);
     setTangerine(null);
-    setMood("walk");
+    switchMood("walk");
     setCollected(0);
     setFruit([]);
     fruitRef.current = [];
@@ -464,10 +823,13 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
     setGameOn(true);
   };
 
-  const asleep = !gameOn && (reduceMotion || mood === "sleep");
+  const handled = BUSY_MOODS.has(mood);
+  const asleep = !gameOn && !handled && (reduceMotion || mood === "sleep");
   const stepping = gameOn || (!asleep && (mood === "walk" || mood === "chase" || mood === "seek"));
   const calm = !gameOn && !asleep;
+  const sad = calm && petIsSad(pet) && !CHEERFUL_MOODS.has(mood);
   const speedNow = Math.min(GAME_CAPY_MAX_SPEED, GAME_CAPY_SPEED + collected * FRUIT_BOOST);
+  const panelOpen = pet ? (pet.panelOpen ?? gameAvailable) : false;
 
   return (
     <>
@@ -476,48 +838,74 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
         aria-hidden="true"
         className={`fixed left-0 top-0 z-40 pointer-events-none will-change-transform transition-opacity ${ready ? "opacity-100" : "opacity-0"}`}
       >
-        {/* Стрибки й чхання — анімації на окремій обгортці: capyFaceRef крутить transform для розвороту */}
-        <div className={calm && mood === "hop" ? "capybara-hop" : calm && mood === "sneeze" ? "capybara-sneeze" : undefined}>
-          <div ref={capyFaceRef}>
-            <CapybaraSprite
-              stepping={stepping}
-              fast={gameOn || mood === "chase"}
-              asleep={asleep}
-              chewing={mood === "eat" || mood === "tangerine"}
-              grass={!gameOn && mood === "eat"}
-              squatting={!gameOn && mood === "poop"}
-              excited={gameOn || mood === "chase" || (calm && mood === "hop")}
-              bathing={calm && mood === "bath"}
-              lookingUp={calm && (mood === "stargaze" || mood === "butterfly")}
-              squinting={calm && mood === "sneeze"}
-            />
+        {/* Гойдання в руці: точка обертання — загривок. Позиція на capyRef, тож transform тут вільний */}
+        <div
+          ref={swingRef}
+          onPointerDown={handlePointerDown}
+          className={dragEnabled ? `[&_svg_*]:pointer-events-auto touch-none ${mood === "carried" ? "cursor-grabbing" : "cursor-grab"}` : undefined}
+        >
+          {/* Чхання — анімація на окремій обгортці: capyFaceRef крутить transform для розвороту */}
+          <div className={calm && mood === "sneeze" ? "capybara-sneeze" : undefined}>
+            <div ref={turnRef}>
+              <div ref={capyFaceRef}>
+                <CapybaraSprite
+                  stepping={stepping}
+                  fast={gameOn || mood === "chase"}
+                  asleep={asleep}
+                  chewing={calm && (mood === "eat" || mood === "tangerine")}
+                  grass={calm && mood === "eat"}
+                  squatting={calm && mood === "poop"}
+                  excited={gameOn || (calm && (mood === "chase" || mood === "hop"))}
+                  bathing={calm && mood === "bath"}
+                  lookingUp={calm && (mood === "stargaze" || mood === "butterfly")}
+                  squinting={calm && mood === "sneeze"}
+                  hopping={calm && mood === "hop"}
+                  carried={!gameOn && (mood === "carried" || mood === "fall")}
+                  studying={!gameOn && mood === "study"}
+                  sad={sad}
+                  petted={calm && petted}
+                  still={reduceMotion && !gameOn}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Підказки над капібарою не розвертаються разом з нею, тому вони поза capyFaceRef */}
         {calm && mood === "butterfly" && (
-          <span className="capybara-butterfly absolute left-1/2 -top-6 text-base leading-none">
+          <span className="capybara-butterfly absolute left-1/2 -top-5 text-lg leading-none">
             <span className="capybara-flap inline-block">🦋</span>
           </span>
         )}
 
         {calm && mood === "think" && (
-          <span className="critter-pop absolute left-1/2 -top-9 -ml-4 flex size-8 items-center justify-center rounded-full bg-white text-base shadow-md">
-            {thought}
-          </span>
+          <span className="critter-pop absolute left-1/2 -top-8 -ml-5 flex size-10 items-center justify-center rounded-full bg-white text-xl shadow-md">{thought}</span>
         )}
 
         {calm && mood === "sneeze" && (
-          <span className="capybara-achoo absolute left-1/2 -top-6 -ml-6 whitespace-nowrap rounded-lg bg-white px-1.5 py-0.5 text-[10px] font-black text-amber-700 shadow-md">
+          <span className="capybara-achoo absolute left-1/2 -top-5 -ml-7 whitespace-nowrap rounded-lg bg-white px-2 py-0.5 text-xs font-black text-amber-700 shadow-md">
             Апчхи!
           </span>
         )}
 
         {calm && mood === "stargaze" && (
-          <span className="critter-snore absolute left-1/2 -top-5 text-sm leading-none" style={{ animationDuration: "1.8s" }}>
+          <span className="critter-snore absolute left-1/2 -top-4 text-base leading-none" style={{ animationDuration: "1.8s" }}>
             ✨
           </span>
         )}
+
+        {/* На уроці над головою — предмет, а на неточному уроці — сумнів */}
+        {mood === "study" && perchInfo && (
+          <span className="critter-pop absolute left-1 -top-9 flex h-9 items-center justify-center whitespace-nowrap rounded-full bg-white px-2 text-sm font-bold text-gray-700 shadow-md">
+            {perchInfo.now ? perchInfo.icon : "⏰ ще не час"}
+          </span>
+        )}
+
+        {hearts.map((id) => (
+          <span key={id} className="capybara-heart absolute left-1/2 -top-3 text-lg leading-none">
+            ❤️
+          </span>
+        ))}
       </div>
 
       {gameOn && (
@@ -549,58 +937,70 @@ export default function Capybara({ scheduleData }: { scheduleData: DaySchedule[]
 
       {poops.map((poop) => (
         <div key={poop.id} aria-hidden="true" className="fixed z-30 pointer-events-none critter-fade" style={{ left: poop.x, bottom: FLOOR_GAP }}>
-          <svg width="14" height="10" viewBox="0 0 14 10">
+          <svg width="18" height="13" viewBox="0 0 14 10">
             <ellipse cx="7" cy="7.5" rx="5.5" ry="2.2" fill="#4a3520" />
             <ellipse cx="7" cy="4.5" rx="3.6" ry="2" fill="#5c452c" />
           </svg>
         </div>
       ))}
 
-      {gameAvailable && (
-        <div className="fixed bottom-4 left-4 z-50 flex flex-col items-start gap-2">
-          {gameOn && (
-            <div className="rounded-xl bg-black/70 px-3 py-2 text-[11px] font-bold text-white shadow-lg">
-              <p>
-                ⏱ <span ref={timerRef}>0.0</span> с · 🍊 {collected} · {speedNow} px/s
+      <div className="fixed bottom-4 left-4 z-50 flex flex-col items-start gap-2">
+        {pet && !gameOn && (
+          <PetPanel
+            pet={pet}
+            open={panelOpen}
+            onToggle={() => setPanelOpen(!panelOpen)}
+            onAction={handleAction}
+            busy={handled}
+            lessonNow={lessonNow}
+            poops={poops.length}
+          />
+        )}
+
+        {gameAvailable && gameOn && (
+          <div className="rounded-xl bg-black/70 px-3 py-2 text-[11px] font-bold text-white shadow-lg">
+            <p>
+              ⏱ <span ref={timerRef}>0.0</span> с · 🍊 {collected} · {speedNow} px/s
+            </p>
+            {(bestTime > 0 || bestFruit > 0) && (
+              <p className="mt-0.5 opacity-70">
+                Рекорд: {bestTime.toFixed(1)} с · {bestFruit} 🍊
               </p>
-              {(bestTime > 0 || bestFruit > 0) && (
-                <p className="mt-0.5 opacity-70">
-                  Рекорд: {bestTime.toFixed(1)} с · {bestFruit} 🍊
-                </p>
-              )}
-              <p className="mt-0.5 font-medium opacity-70">Збирай мандаринки — з ними капібара швидша за крокодила!</p>
-            </div>
-          )}
+            )}
+            <p className="mt-0.5 font-medium opacity-70">Збирай мандаринки — з ними капібара швидша за крокодила!</p>
+          </div>
+        )}
 
-          {result !== null && !gameOn && (
-            <div className="rounded-xl bg-red-600/90 px-3 py-2 text-[11px] font-bold text-white shadow-lg">
-              <p>
-                🐊 Наздогнав! {result.time.toFixed(1)} с · зібрано {result.fruit} 🍊
-              </p>
-              {(result.time >= bestTime && result.time > 0) || (result.fruit >= bestFruit && result.fruit > 0) ? <p className="mt-0.5 opacity-80">Новий рекорд!</p> : null}
-            </div>
-          )}
+        {gameAvailable && result !== null && !gameOn && (
+          <div className="rounded-xl bg-red-600/90 px-3 py-2 text-[11px] font-bold text-white shadow-lg">
+            <p>
+              🐊 Наздогнав! {result.time.toFixed(1)} с · зібрано {result.fruit} 🍊
+            </p>
+            {(result.time >= bestTime && result.time > 0) || (result.fruit >= bestFruit && result.fruit > 0) ? <p className="mt-0.5 opacity-80">Новий рекорд!</p> : null}
+          </div>
+        )}
 
-          {lessonNow && (
-            <div className="rounded-xl bg-black/70 px-3 py-2 text-[11px] font-bold text-white shadow-lg">
-              <p>📚 Зараз урок</p>
-              <p className="mt-0.5 font-medium opacity-70">Гра буде доступна на перерві</p>
-            </div>
-          )}
+        {gameAvailable && lessonNow && (
+          <div className="rounded-xl bg-black/70 px-3 py-2 text-[11px] font-bold text-white shadow-lg">
+            <p>📚 Зараз урок</p>
+            <p className="mt-0.5 font-medium opacity-70">Гра буде доступна на перерві</p>
+          </div>
+        )}
 
+        {gameAvailable && (
           <button
             type="button"
             onClick={toggleGame}
             aria-pressed={gameOn}
             disabled={lessonNow}
-            className={`rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg transition ${
+            className={`rounded-xl px-4 py-2 text-xs font-bold text-white shadow-lg transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300 ${
               lessonNow ? "bg-gray-600 opacity-60 cursor-not-allowed" : gameOn ? "bg-red-600 hover:bg-red-700" : "bg-green-700 hover:bg-green-800"
             }`}
           >
             {lessonNow ? "🐊 Гра після уроку" : gameOn ? "🐊 Зупинити гру" : "🐊 Гра з крокодилом"}
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </>
   );
 }

@@ -184,17 +184,220 @@ body {
   animation: critter-pop 0.35s ease-out forwards;
 }
 
-/* Нові дії капібари: стрибки від радості, чхання, метелик над головою */
-@keyframes capybara-hop {
-  0%, 100% { transform: translateY(0); }
-  15% { transform: translateY(-14px); }
-  30% { transform: translateY(0); }
-  45% { transform: translateY(-9px); }
-  60% { transform: translateY(0); }
-  72% { transform: translateY(-4px); }
-  84% { transform: translateY(0); }
+/*
+ * Капібара. Темп ходи й довжина кроку приходять зі спрайта через --step і --stride,
+ * тож звичайна хода й біг беруть одні кейфрейми. Точки обертання лап і вух задані
+ * в координатах спрайта (transform-box: view-box) прямо в розмітці
+ */
+
+/* Стегно: опора — повільно назад, перенесення — швидко вперед */
+@keyframes capy-thigh {
+  0%, 100% { transform: rotate(calc(var(--stride) * -1)); }
+  60% { transform: rotate(var(--stride)); }
 }
 
+/* Коліно згинається лише поки лапа летить уперед: ступня відривається від землі */
+@keyframes capy-shin {
+  0%, 55%, 100% { transform: rotate(0deg); }
+  78% { transform: rotate(calc(var(--stride) * 2.2)); }
+}
+
+/* У руці лапки звисають і теліпаються, як маятник */
+@keyframes capy-dangle {
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(12deg); }
+}
+
+/* Тулуб підскакує двічі за цикл — на кожну пару лап */
+@keyframes capy-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.8px); }
+}
+
+/* І трохи хитається з боку в бік у такт кроку */
+@keyframes capy-sway {
+  0%, 100% { transform: rotate(-1.1deg); }
+  50% { transform: rotate(1.1deg); }
+}
+
+@keyframes capy-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.03); }
+}
+
+@keyframes capy-nod {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(3deg); }
+}
+
+/* Стрибок: присіла, витяглася в польоті, розплющилася при приземленні, і ще раз менший */
+@keyframes capy-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  10% { transform: translateY(0) scale(1.08, 0.88); }
+  26% { transform: translateY(-18px) scale(0.93, 1.08); }
+  42% { transform: translateY(0) scale(1.12, 0.86); }
+  52% { transform: translateY(0) scale(1, 1); }
+  64% { transform: translateY(-9px) scale(0.97, 1.04); }
+  76% { transform: translateY(0) scale(1.06, 0.93); }
+  86% { transform: translateY(0) scale(1, 1); }
+}
+
+@keyframes capy-shadow-hop {
+  0%, 10%, 42%, 52%, 76%, 100% { transform: scale(1); opacity: 0.28; }
+  26% { transform: scale(0.55); opacity: 0.12; }
+  64% { transform: scale(0.75); opacity: 0.18; }
+}
+
+/* Ніздрі ворушаться: принюхується */
+@keyframes capy-sniff {
+  0%, 60%, 100% { transform: scale(1); }
+  66%, 78% { transform: scale(1.35, 1.2); }
+  72%, 84% { transform: scale(0.9); }
+}
+
+@keyframes capy-whisker {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  75%, 85% { transform: rotate(-4deg); }
+  80%, 90% { transform: rotate(3deg); }
+}
+
+@keyframes capy-jaw {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(8deg); }
+}
+
+@keyframes capy-cheek {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+
+/* Повіка опускається рідко й швидко, як у справжньої тварини */
+@keyframes capy-blink {
+  0%, 92%, 100% { transform: scaleY(0); }
+  95% { transform: scaleY(1); }
+}
+
+@keyframes capy-wobble {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+
+/* Хвилі зсуваються рівно на свій період, тому цикл без стику */
+@keyframes capy-wave {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-12px); }
+}
+
+/* Розворот: на мить стискається по ширині, ніби повертається боком */
+@keyframes capybara-turn {
+  0% { transform: scaleX(0.2); }
+  100% { transform: scaleX(1); }
+}
+
+/* Сердечко, коли погладили: спливає й тане */
+@keyframes capybara-heart {
+  0% { opacity: 0; transform: translateY(4px) scale(0.5); }
+  25% { opacity: 1; transform: translateY(-4px) scale(1.15); }
+  100% { opacity: 0; transform: translateY(-22px) scale(1); }
+}
+
+.capy-thigh {
+  animation: capy-thigh var(--step) linear infinite;
+}
+
+.capy-shin {
+  animation: capy-shin var(--step) ease-in-out infinite;
+}
+
+.capy-dangle {
+  animation: capy-dangle 0.9s ease-in-out infinite;
+}
+
+.capy-bob {
+  animation: capy-bob calc(var(--step) / 2) ease-in-out infinite;
+}
+
+.capy-sway {
+  animation: capy-sway var(--step) ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.capy-breathe {
+  animation: capy-breathe 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.capy-breathe--slow {
+  animation-duration: 4s;
+}
+
+.capy-nod {
+  animation: capy-nod calc(var(--step) / 2) ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 66px 29px;
+}
+
+.capy-hop {
+  animation: capy-hop 1.1s ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 46px 64px;
+}
+
+.capy-shadow-hop {
+  animation: capy-shadow-hop 1.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.capy-sniff {
+  animation: capy-sniff 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.capy-whisker {
+  animation: capy-whisker 2.8s ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 89px 26px;
+}
+
+.capy-jaw {
+  animation: capy-jaw 0.45s ease-in-out infinite;
+  transform-box: view-box;
+  transform-origin: 79px 32px;
+}
+
+.capy-cheek {
+  animation: capy-cheek 0.45s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.capy-blink {
+  animation: capy-blink 4.2s linear infinite;
+}
+
+.capy-wobble {
+  animation: capy-wobble 1.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.capy-wave {
+  animation: capy-wave 1.4s linear infinite;
+}
+
+.capybara-turn {
+  animation: capybara-turn 0.15s ease-out;
+}
+
+.capybara-heart {
+  animation: capybara-heart 1.2s ease-out forwards;
+}
+
+/* Чхання й метелик над головою */
 /* Спершу набирає повітря, потім різко смикається */
 @keyframes capybara-sneeze {
   0% { transform: translate(0, 0) rotate(0deg); }
@@ -222,10 +425,6 @@ body {
 @keyframes capybara-flap {
   0%, 100% { transform: scaleX(1); }
   50% { transform: scaleX(0.35); }
-}
-
-.capybara-hop {
-  animation: capybara-hop 1.1s ease-in-out infinite;
 }
 
 .capybara-sneeze {
