@@ -8,6 +8,8 @@ export type PetStat = "satiety" | "energy" | "joy" | "cleanliness";
 export interface PetState extends Record<PetStat, number> {
   /** Знання тільки ростуть: капібара набирає їх, сидячи на поточному уроці */
   knowledge: number;
+  /** Коли вилупилася з яйця. null — ще яйце */
+  bornAt: number | null;
   /** Чи розгорнута панель. null — користувач ще не вибирав */
   panelOpen: boolean | null;
   updatedAt: number;
@@ -40,6 +42,9 @@ const OFFLINE_MAX_HOURS = 6;
 /** ...і не нижче цього рівня: після вихідних капібара сумна, але не «на нулі» */
 const OFFLINE_FLOOR = 20;
 const TICK_MS = 10_000;
+/** За стільки капібарка з немовляти виростає в дорослу */
+export const GROW_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Нижче цього показник вважається потребою: капібара про нього мріє */
 export const PET_NEED = 30;
@@ -48,7 +53,7 @@ export const PET_SAD = 20;
 
 const clampStat = (value: number) => Math.min(100, Math.max(0, value));
 
-const freshPet = (now: number): PetState => ({ satiety: 80, energy: 80, joy: 80, cleanliness: 80, knowledge: 0, panelOpen: null, updatedAt: now });
+const freshPet = (now: number): PetState => ({ satiety: 80, energy: 80, joy: 80, cleanliness: 80, knowledge: 0, bornAt: null, panelOpen: null, updatedAt: now });
 
 const loadPet = (now: number): PetState => {
   try {
@@ -56,6 +61,8 @@ const loadPet = (now: number): PetState => {
     if (!saved || typeof saved.updatedAt !== "number") return freshPet(now);
 
     const pet = { ...freshPet(now), ...saved };
+    // Яйце не голодує і не брудниться
+    if (pet.bornAt === null) return { ...pet, updatedAt: now };
     const hours = Math.min(OFFLINE_MAX_HOURS, Math.max(0, (now - saved.updatedAt) / 3_600_000));
     for (const { key } of PET_STATS) {
       // Те, що вже нижче порогу, далі не опускаємо
@@ -73,6 +80,17 @@ export const petNeed = (pet: PetState | null) => {
   const lowest = PET_STATS.reduce((min, stat) => (pet[stat.key] < pet[min.key] ? stat : min));
   return pet[lowest.key] < PET_NEED ? lowest : null;
 };
+
+/**
+ * Наскільки виросла: 0 — щойно вилупилася, 1 — доросла.
+ * Рахуємо від updatedAt, а не від Date.now(), щоб рендер лишався чистим
+ */
+export const petGrowth = (pet: PetState | null) => (pet?.bornAt ? Math.min(1, Math.max(0, (pet.updatedAt - pet.bornAt) / GROW_MS)) : 0);
+
+/** Повних днів від народження */
+export const petAgeDays = (pet: PetState | null) => (pet?.bornAt ? Math.floor((pet.updatedAt - pet.bornAt) / DAY_MS) : 0);
+
+export const petStage = (growth: number) => (growth >= 1 ? "доросла" : growth >= 0.6 ? "підліток" : growth >= 0.25 ? "малюк" : "немовля");
 
 export const petIsSad = (pet: PetState | null) => !!pet && PET_STATS.some(({ key }) => pet[key] < PET_SAD);
 
@@ -109,6 +127,7 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
         const { paused: onLesson, sleeping: asleep, poops: poopCount } = options.current;
         const next = { ...current, updatedAt: now };
 
+        if (current.bornAt === null) return next;
         if (!onLesson) {
           for (const { key } of PET_STATS) next[key] = clampStat(next[key] - DECAY_PER_HOUR[key] * hours);
           next.cleanliness = clampStat(next.cleanliness - POOP_DIRT_PER_HOUR * poopCount * hours);
@@ -138,7 +157,13 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
     });
   }, []);
 
+  /** Вилупилася: свіжа, весела й чиста, а голод уже трохи відчуває */
+  const hatch = useCallback(() => {
+    const now = Date.now();
+    setPet((current) => (current ? { ...current, satiety: 70, energy: 90, joy: 95, cleanliness: 100, knowledge: 0, bornAt: now, updatedAt: now } : current));
+  }, []);
+
   const setPanelOpen = useCallback((open: boolean) => setPet((current) => (current ? { ...current, panelOpen: open } : current)), []);
 
-  return { pet, change, setPanelOpen };
+  return { pet, change, hatch, setPanelOpen };
 }

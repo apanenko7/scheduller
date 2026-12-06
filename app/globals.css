@@ -397,6 +397,74 @@ body {
   animation: capybara-heart 1.2s ease-out forwards;
 }
 
+/* Яйце зрідка погойдується: всередині хтось є */
+@keyframes egg-wobble {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  74% { transform: rotate(-9deg); }
+  80% { transform: rotate(7deg); }
+  86% { transform: rotate(-4deg); }
+  90% { transform: rotate(2deg); }
+}
+
+/* Перед вилупленням трясеться дедалі сильніше */
+@keyframes egg-crack {
+  0%, 100% { transform: rotate(0deg) translateX(0); }
+  20% { transform: rotate(-6deg) translateX(-1px); }
+  40% { transform: rotate(8deg) translateX(1px); }
+  60% { transform: rotate(-11deg) translateX(-2px); }
+  80% { transform: rotate(12deg) translateX(2px); }
+}
+
+@keyframes egg-hint {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* Капібарка вискакує зі шкаралупи */
+@keyframes capybara-born {
+  0% { transform: scale(0.15) translateY(10px); opacity: 0; }
+  55% { transform: scale(1.18) translateY(-6px); opacity: 1; }
+  80% { transform: scale(0.94) translateY(0); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+@keyframes egg-shell-fade {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.egg-wobble {
+  animation: egg-wobble 3.6s ease-in-out infinite;
+  transform-origin: 50% 95%;
+}
+
+.egg-crack {
+  animation: egg-crack 0.28s ease-in-out infinite;
+  transform-origin: 50% 95%;
+}
+
+.egg-hint {
+  animation: egg-hint 1.2s ease-in-out infinite;
+}
+
+.capybara-born {
+  animation: capybara-born 0.9s ease-out;
+  transform-origin: 50% 93%;
+}
+
+.egg-shell-fade {
+  animation: egg-shell-fade 6s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .egg-wobble,
+  .egg-crack,
+  .egg-hint,
+  .capybara-born {
+    animation: none;
+  }
+}
+
 /* Чхання й метелик над головою */
 /* Спершу набирає повітря, потім різко смикається */
 @keyframes capybara-sneeze {

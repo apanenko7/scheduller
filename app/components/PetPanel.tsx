@@ -1,12 +1,14 @@
 "use client";
 
 import React from "react";
-import { PET_STATS, PetState } from "../lib/usePet";
+import { PET_STATS, PetState, petAgeDays, petGrowth, petStage } from "../lib/usePet";
 
-export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study";
+export type PetAction = "feed" | "play" | "bath" | "sleep" | "clean" | "study" | "hatch";
 
 interface PetPanelProps {
   pet: PetState;
+  /** Яйце саме тріскає */
+  hatching: boolean;
   open: boolean;
   onToggle: () => void;
   onAction: (action: PetAction) => void;
@@ -20,7 +22,31 @@ const barTone = (value: number) => (value >= 60 ? "bg-green-500" : value >= 30 ?
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300";
 
-export default function PetPanel({ pet, open, onToggle, onAction, busy, lessonNow, poops }: PetPanelProps) {
+export default function PetPanel({ pet, hatching, open, onToggle, onAction, busy, lessonNow, poops }: PetPanelProps) {
+  const egg = pet.bornAt === null;
+
+  // Поки яйце, доглядати ще нема за ким: лише підказка й кнопка, щоб розбити його з клавіатури
+  if (egg) {
+    return (
+      <section aria-label="Яйце капібари" className="w-60 rounded-xl bg-black/75 p-3 text-[11px] text-white shadow-lg">
+        <h2 className="text-xs font-black">🥚 Яйце капібари</h2>
+        <p className="mt-1 opacity-80">Натисни на яйце, і з нього вилупиться маленька капібарка. За тиждень вона виросте.</p>
+        <button
+          type="button"
+          onClick={() => onAction("hatch")}
+          disabled={hatching}
+          className={`mt-2 w-full rounded-lg bg-amber-500 px-2 py-1.5 text-xs font-black text-amber-950 transition hover:bg-amber-400 disabled:opacity-60 ${FOCUS}`}
+        >
+          {hatching ? "Тріщить..." : "🐣 Розбити яйце"}
+        </button>
+      </section>
+    );
+  }
+
+  const growth = petGrowth(pet);
+  const grown = Math.round(growth * 100);
+  const days = petAgeDays(pet);
+
   if (!open) {
     const lowest = Math.min(...PET_STATS.map(({ key }) => pet[key]));
     return (
@@ -62,6 +88,25 @@ export default function PetPanel({ pet, open, onToggle, onAction, busy, lessonNo
         >
           ▾
         </button>
+      </div>
+
+      <div className="mb-2">
+        <p className="font-bold">
+          {growth >= 1 ? "🦫" : "🐣"} {petStage(growth)} · {days === 0 ? "перший день" : `${days} дн. з 7`}
+        </p>
+        {growth < 1 && (
+          <div
+            role="meter"
+            aria-label="Ріст"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={grown}
+            aria-valuetext={`Виросла на ${grown}%`}
+            className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/15"
+          >
+            <div className="h-full rounded-full bg-sky-400 transition-[width] duration-700" style={{ width: `${grown}%` }} />
+          </div>
+        )}
       </div>
 
       <ul className="space-y-1.5">

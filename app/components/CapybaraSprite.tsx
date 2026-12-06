@@ -44,6 +44,8 @@ interface CapybaraSpriteProps {
   petted?: boolean;
   /** prefers-reduced-motion: жодних постійних анімацій, крім кліпання */
   still?: boolean;
+  /** 0 — щойно вилупилася: голова й очі завеликі, на маківці чубчик. 1 — доросла */
+  growth?: number;
 }
 
 const FUR = "#8d6748";
@@ -124,6 +126,7 @@ export default function CapybaraSprite({
   sad,
   petted,
   still,
+  growth = 1,
 }: CapybaraSpriteProps) {
   // id градієнтів і масок унікальні, щоб кілька спрайтів на сторінці не ділили одні
   const uid = useId().replace(/:/g, "");
@@ -134,6 +137,10 @@ export default function CapybaraSprite({
   const poolClipId = `capy-pool-${uid}`;
 
   const animate = !still;
+  // Чим молодша, тим більша голова й очі відносно тіла — так виглядають малюки
+  const baby = 1 - Math.min(1, Math.max(0, growth));
+  const headScale = 1 + 0.32 * baby;
+  const eyeScale = 1 + 0.3 * baby;
   const standing = !asleep && !bathing && !studying && !carried;
   const legMotion: LegProps["motion"] = !animate ? undefined : carried ? "dangle" : stepping ? "step" : undefined;
   // Коли стоїть і нічим не зайнята — роззирається, поводить носом, тремтить вусами
@@ -286,8 +293,9 @@ export default function CapybaraSprite({
               </g>
             </g>
 
-            {/* Голова повертається від шиї */}
+            {/* Голова повертається від шиї. У малюка вона більша */}
             <g transform={headPose}>
+              <g transform={baby ? `translate(${NECK.x} ${NECK.y}) scale(${headScale}) translate(${-NECK.x} ${-NECK.y})` : undefined}>
               <g className={animate && stepping && !hopping ? "capy-nod" : idle ? "critter-look" : undefined}>
                 {/* Дальнє вухо визирає з-за голови */}
                 <g style={{ transformBox: "view-box", transformOrigin: "73px 11px", transform: earPose }}>
@@ -351,7 +359,8 @@ export default function CapybaraSprite({
                 {/* Брова над оком */}
                 <path d={sad ? "M77 12.4 q3 -0.4 6 1.6" : "M77 12.6 q3 -1.6 6 -0.6"} stroke={FUR_DARK} strokeWidth="0.9" strokeLinecap="round" fill="none" opacity="0.8" />
 
-                {/* Око високо на голові: райдужка, зіниця, два відблиски й повіка */}
+                {/* Око високо на голові: райдужка, зіниця, два відблиски й повіка. У малюка більше */}
+                <g transform={baby ? `translate(80.4 16.6) scale(${eyeScale}) translate(-80.4 -16.6)` : undefined}>
                 {happyEyes ? (
                   <path d="M77.6 17.6 q2.8 -3.2 5.6 0" stroke={INK} strokeWidth="1.3" strokeLinecap="round" fill="none" />
                 ) : squinting ? (
@@ -375,6 +384,16 @@ export default function CapybaraSprite({
                     </g>
                     <circle cx="80.4" cy="16.6" r="3.2" fill="none" stroke={INK} strokeWidth="0.5" opacity="0.6" />
                     {asleep && <path d="M77.4 18.4 q3 1.8 6 0" stroke={INK} strokeWidth="0.9" strokeLinecap="round" fill="none" />}
+                  </g>
+                )}
+                </g>
+
+                {/* Пухнастий чубчик, поки маленька */}
+                {baby > 0.3 && (
+                  <g stroke={FUR_DARK} strokeWidth="1.1" strokeLinecap="round" fill="none" opacity={Math.min(1, (baby - 0.3) * 2.5)}>
+                    <path d="M73 10 q-1 -3.4 1.4 -5.4" />
+                    <path d="M75.6 9.6 q0.4 -3.6 3.4 -4.6" />
+                    <path d="M78 10.2 q1.6 -2.8 4.6 -2.8" />
                   </g>
                 )}
 
@@ -401,6 +420,7 @@ export default function CapybaraSprite({
                     <path d="M78.2 0 q3 -2.4 5.4 -0.8 q-2 2.4 -5.4 0.8" fill="#4ca64c" />
                   </g>
                 )}
+              </g>
               </g>
             </g>
           </g>
@@ -472,6 +492,64 @@ export default function CapybaraSprite({
           !
         </text>
       )}
+    </svg>
+  );
+}
+
+export const EGG_W = 36;
+export const EGG_H = 44;
+
+/** Шкаралупа тріскає зигзагом саме тут: по цій лінії яйце й розпадається на дві половинки */
+const CRACK = "L5 22 L10 25 L14 21 L18 25 L22 21 L26 25 L31 22";
+const EGG_SPOTS: [number, number, number][] = [
+  [12, 14, 1.8],
+  [23, 10, 1.3],
+  [25, 22, 2.2],
+  [9, 29, 1.5],
+  [20, 33, 1.9],
+  [28, 31, 1.2],
+];
+
+function EggDefs({ id }: { id: string }) {
+  return (
+    <defs>
+      <linearGradient id={id} x1="0.2" y1="0" x2="0.8" y2="1">
+        <stop offset="0" stopColor="#fffaf0" />
+        <stop offset="0.6" stopColor="#f6e4c6" />
+        <stop offset="1" stopColor="#e2c79c" />
+      </linearGradient>
+    </defs>
+  );
+}
+
+/** Яйце капібари, з якого все починається. cracking — по ньому йде тріщина */
+export function CapybaraEgg({ cracking }: { cracking?: boolean }) {
+  const id = `capy-egg-${useId().replace(/:/g, "")}`;
+  return (
+    <svg width={EGG_W} height={EGG_H} viewBox={`0 0 ${EGG_W} ${EGG_H}`} overflow="visible">
+      <EggDefs id={id} />
+      <ellipse cx="18" cy="42" rx="13" ry="2.2" fill="#000" opacity="0.28" />
+      <path d="M18 2 C8 2 3 16 3 26 C3 35 9.5 41 18 41 C26.5 41 33 35 33 26 C33 16 28 2 18 2 Z" fill={`url(#${id})`} stroke="#c9a77a" strokeWidth="0.8" />
+      {EGG_SPOTS.map(([cx, cy, r]) => (
+        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} fill={FUR} opacity="0.45" />
+      ))}
+      <ellipse cx="11" cy="12" rx="2.6" ry="4.6" fill="#fff" opacity="0.7" transform="rotate(20 11 12)" />
+      {cracking && <path d={`M3 24 ${CRACK} L33 24`} stroke={FUR_DARK} strokeWidth="1.2" strokeLinejoin="round" fill="none" />}
+    </svg>
+  );
+}
+
+/** Шкаралупа після вилуплення: нижня половинка стоїть, верхня лежить поруч */
+export function CapybaraEggShell() {
+  const id = `capy-shell-${useId().replace(/:/g, "")}`;
+  return (
+    <svg width={EGG_W + 30} height={EGG_H} viewBox={`0 0 ${EGG_W + 30} ${EGG_H}`} overflow="visible">
+      <EggDefs id={id} />
+      <path d={`M3 24 ${CRACK} L33 24 C33 35 26.5 41 18 41 C9.5 41 3 35 3 24 Z`} fill={`url(#${id})`} stroke="#c9a77a" strokeWidth="0.8" />
+      <path d="M5 22 C10 26 26 26 31 22" fill="#e9d2ad" opacity="0.8" />
+      <g transform="translate(52 36) rotate(110)">
+        <path d={`M5 22 C5 10 10 2 18 2 C26 2 31 10 31 22 L26 25 L22 21 L18 25 L14 21 L10 25 Z`} fill={`url(#${id})`} stroke="#c9a77a" strokeWidth="0.8" transform="translate(-18 -14)" />
+      </g>
     </svg>
   );
 }
