@@ -203,42 +203,34 @@ export default function Timetable({ scheduleData, withIcons }: TimetableProps) {
 
   return (
     <div className="p-4 w-full">
-      {/* Угорі праворуч: унизу ходить тваринка, і кнопка закривала б її, особливо на телефоні */}
-      <div className="fixed right-3 top-3 z-[100] flex flex-col items-end gap-2 sm:right-6 sm:top-4">
+      {/* Угорі праворуч і лише іконками: унизу ходить тваринка, а довгі написи закривали б шапку */}
+      <div className="fixed right-3 top-3 z-[100] flex items-center gap-2 sm:right-6 sm:top-4">
         {!isAudioEnabled ? (
           <button
             type="button"
             onClick={enableAudio}
-            className="flex items-center gap-2 rounded-2xl bg-red-600 px-3 py-2 text-white shadow-2xl transition-all hover:scale-105 hover:bg-red-700 sm:gap-3 sm:px-5 sm:py-3 motion-safe:animate-bounce"
+            aria-label="Увімкнути дзвінок"
+            title="Увімкнути дзвінок (потрібно для звуку)"
+            className="flex size-11 items-center justify-center rounded-full bg-red-600 text-xl text-white shadow-2xl transition hover:scale-105 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300 motion-safe:animate-bounce"
           >
-            <span aria-hidden="true" className="text-xl sm:text-2xl">
-              🔔
-            </span>
-            <span className="text-left">
-              <span className="block text-xs font-bold leading-tight sm:text-sm">УВІМКНУТИ ДЗВІНОК</span>
-              <span className="hidden text-[10px] opacity-80 sm:block">Потрібно для роботи звуку</span>
-            </span>
+            <span aria-hidden="true">🔕</span>
           </button>
         ) : (
-          <div className="flex items-center gap-2">
+          <>
             <button
               type="button"
               onClick={playTestSound}
               aria-label="Перевірити звук"
-              className="rounded-xl border-2 border-blue-500 bg-white px-2.5 py-1.5 text-xs font-bold text-blue-500 hover:bg-blue-50 sm:px-4 sm:py-2"
+              title="Перевірити звук"
+              className="flex size-9 items-center justify-center rounded-full border-2 border-blue-500 bg-white text-base shadow-md hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-yellow-300"
             >
-              <span className="hidden sm:inline">Перевірити звук </span>🔊
+              <span aria-hidden="true">🔊</span>
             </button>
-            <div className="flex items-center gap-2 rounded-xl bg-green-500 px-2.5 py-1.5 text-white shadow-md sm:px-4 sm:py-2">
-              <span className="text-xs font-bold uppercase tracking-wider">
-                <span aria-hidden="true" className="sm:hidden">
-                  🔔
-                </span>
-                <span className="sr-only sm:not-sr-only">Дзвінок активований</span>
-              </span>
-              <div className="h-2 w-2 rounded-full bg-white motion-safe:animate-ping"></div>
-            </div>
-          </div>
+            <span role="img" aria-label="Дзвінок увімкнено" title="Дзвінок увімкнено" className="relative flex size-9 items-center justify-center rounded-full bg-green-500 text-base shadow-md">
+              <span aria-hidden="true">🔔</span>
+              <span aria-hidden="true" className="absolute right-0.5 top-0.5 size-2 rounded-full bg-white motion-safe:animate-ping" />
+            </span>
+          </>
         )}
       </div>
       <div className="grid grid-cols-1 md:flex md:*:flex-1 gap-4">
