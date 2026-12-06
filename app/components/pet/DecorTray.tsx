@@ -128,7 +128,7 @@ export default function DecorTray({ count, ground, onGround, onPlace, onClose }:
         ) : (
           <>
             {full ? `Двір повний: ${MAX_DECOR} з ${MAX_DECOR}. ` : `Розставлено ${count} з ${MAX_DECOR}. `}
-            Перетягни на підлогу. Щоб прибрати — перетягни назад сюди.
+            Перетягни на підлогу. Прибрати — хрестик на прикрасі або перетягни її назад сюди.
           </>
         )}
       </p>

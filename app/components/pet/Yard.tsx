@@ -44,36 +44,45 @@ export default function Yard({ items, editing, floor, onMove, onRemove }: YardPr
         }
 
         return (
-          <button
-            key={item.id}
-            type="button"
-            aria-label={`${kind.name}: стрілки посувають, Delete прибирає`}
-            onPointerDown={(event) =>
-              trackDrag(event, {
-                onMove: (clientX) => setDragging({ id: item.id, x: decorFraction(clientX, kind) }),
-                onEnd: (clientX, clientY, moved) => {
-                  setDragging(null);
-                  if (!moved) return;
-                  if (isOver(document.getElementById(DECOR_TRAY_ID), clientX, clientY)) onRemove(item.id);
-                  else onMove(item.id, decorFraction(clientX, kind));
-                },
-                onCancel: () => setDragging(null),
-              })
-            }
-            onKeyDown={(event) => {
-              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                event.preventDefault();
-                onMove(item.id, Math.min(1, Math.max(0, item.x + (event.key === "ArrowLeft" ? -KEY_STEP : KEY_STEP))));
-              } else if (event.key === "Delete" || event.key === "Backspace") {
-                event.preventDefault();
-                onRemove(item.id);
+          <div key={item.id} className="absolute" style={style}>
+            <button
+              type="button"
+              aria-label={`${kind.name}: стрілки посувають, Delete прибирає`}
+              onPointerDown={(event) =>
+                trackDrag(event, {
+                  onMove: (clientX) => setDragging({ id: item.id, x: decorFraction(clientX, kind) }),
+                  onEnd: (clientX, clientY, moved) => {
+                    setDragging(null);
+                    if (!moved) return;
+                    if (isOver(document.getElementById(DECOR_TRAY_ID), clientX, clientY)) onRemove(item.id);
+                    else onMove(item.id, decorFraction(clientX, kind));
+                  },
+                  onCancel: () => setDragging(null),
+                })
               }
-            }}
-            className={`pointer-events-auto absolute cursor-grab touch-none select-none rounded-lg text-center leading-none outline-dashed outline-2 outline-white/50 ${FOCUS}`}
-            style={style}
-          >
-            <span aria-hidden="true">{kind.emoji}</span>
-          </button>
+              onKeyDown={(event) => {
+                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                  event.preventDefault();
+                  onMove(item.id, Math.min(1, Math.max(0, item.x + (event.key === "ArrowLeft" ? -KEY_STEP : KEY_STEP))));
+                } else if (event.key === "Delete" || event.key === "Backspace") {
+                  event.preventDefault();
+                  onRemove(item.id);
+                }
+              }}
+              className={`pointer-events-auto w-full cursor-grab touch-none select-none rounded-lg text-center leading-none outline-dashed outline-2 outline-white/50 ${FOCUS}`}
+            >
+              <span aria-hidden="true">{kind.emoji}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onRemove(item.id)}
+              aria-label={`Прибрати: ${kind.name}`}
+              title="Прибрати"
+              className={`pointer-events-auto absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-xs font-black leading-none text-white shadow-md ring-2 ring-white hover:bg-red-700 ${FOCUS}`}
+            >
+              ✕
+            </button>
+          </div>
         );
       })}
     </div>
