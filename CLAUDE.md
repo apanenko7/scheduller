@@ -23,6 +23,7 @@ npm run lint
 | [app/lib/subjectIcons.ts](app/lib/subjectIcons.ts) | емодзі до назви предмета (за коренем слова) |
 | [app/components/Timetable.tsx](app/components/Timetable.tsx) | таблиця, підсвітка уроку, дзвінок (кнопка вгорі праворуч, бо внизу ходить тваринка) |
 | [app/components/Headline.tsx](app/components/Headline.tsx) | шапка, годинник |
+| [app/components/OnlineCount.tsx](app/components/OnlineCount.tsx), [app/api/online/route.ts](app/api/online/route.ts) | 👥 скільки людей зараз на сайті (угорі праворуч біля дзвінка) |
 | [app/components/FunFact.tsx](app/components/FunFact.tsx) | випадковий науковий факт або англійське слово з перекладом, кнопка «Ще» |
 | [app/components/StarrySky.tsx](app/components/StarrySky.tsx) | канвас: зірки, метеори, сонячна система в смузі шапки і рідкісні ракета/НЛО/супутник |
 | [app/components/pet/Pet.tsx](app/components/pet/Pet.tsx) | тваринка, крокодил, гра, перетягування й посадка на урок (лише на десктопі з мишею) |
@@ -74,6 +75,12 @@ npm run lint
 Типи розкладу та розбір часу лежать у [app/lib/schedule.ts](app/lib/schedule.ts) — це спільне для `Timetable` і `Pet`. `isLessonNow()` відповідає на питання «чи саме зараз іде урок»: **на час уроку гра з крокодилом недоступна**, а якщо урок починається посеред гри, вона зупиняється без запису результату. Прочерки-заглушки за урок не рахуються.
 
 Розклад 5-Б ведеться **для ІІ групи**: там, де в джерелі «Укр.мова І гр / Польс. мова ІІ гр», беремо варіант ІІ групи. Слово «(онлайн)» у назвах не пишемо — онлайн це типовий випадок; підписуємо лише «(сховище)» і «(Коротич)».
+
+## Хто зараз на сайті
+
+Кожна вкладка раз на 30 с надсилає на `/api/online` свій випадковий id (`sessionStorage`, ключ `onlineId`), а при закритті прощається через `sendBeacon`. Хто мовчить довше за 90 с, того не рахують. IP та інших даних не зберігаємо.
+
+Лічильник живе в пам'яті процесу, якщо не задано `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN` (або `KV_REST_API_URL`/`KV_REST_API_TOKEN`). На Vercel без Redis він бреше: кожен запит може потрапити в інший екземпляр функції. Там треба підключити Upstash Redis (Vercel → Storage / Marketplace), змінні підставляться самі.
 
 ## Анімації
 

@@ -5,6 +5,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { DaySchedule, LessonOption, NO_LINK, PLACEHOLDER, activeOptionIndex, isWithinLesson, lessonOptions, normalizeDay } from "../lib/schedule";
 import { subjectIcon } from "../lib/subjectIcons";
 import { isMobileDevice, openInZoomApp, zoomAppLink } from "../lib/zoom";
+import OnlineCount from "./OnlineCount";
 
 const BELL_SOUND = "https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3";
 
@@ -205,6 +206,7 @@ export default function Timetable({ scheduleData, withIcons }: TimetableProps) {
     <div className="p-4 w-full">
       {/* Угорі праворуч і лише іконками: унизу ходить тваринка, а довгі написи закривали б шапку */}
       <div className="fixed right-3 top-3 z-[100] flex items-center gap-2 sm:right-6 sm:top-4">
+        <OnlineCount />
         {!isAudioEnabled ? (
           <button
             type="button"
