@@ -74,6 +74,12 @@ const STUDY_TICK_MS = 60_000;
 const PETTED_MS = 1200;
 /** Прокинеться сама, коли енергія відновиться до цього рівня */
 const RESTED_ENERGY = 95;
+/** Нижче цього тваринка, задрімавши сама, спить по-справжньому, поки не відпочине */
+const TIRED_ENERGY = 35;
+/** Стільки без миші й клавіатури — і втомлена тваринка лягає спати */
+const IDLE_MS = 3 * 60_000;
+/** Ці настрої дають нагороду, коли завершаться: заради сну їх не перериваємо */
+const REWARDING_MOODS = new Set<Mood>(["seek", "tangerine", "eat", "bath"]);
 
 /** Щойно вилуплена тваринка вдвічі менша за дорослу і доростає за тиждень */
 const BABY_SIZE = 0.5;
@@ -234,7 +240,14 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const [gamesOpen, setGamesOpen] = useState(false);
   const [medicineOpen, setMedicineOpen] = useState(false);
 
-  const { pet, animalId, pets, panelOpen: savedPanelOpen, change, hatch, heal, choose, setPanelOpen } = usePet({ paused: lessonNow, sleeping: mood === "sleep" && !gameOn, poops: poops.length });
+  /** Вклали спати з панелі: спить, поки не відновить енергію або поки не розбудять */
+  const bedtime = useRef(false);
+  const { pet, animalId, pets, panelOpen: savedPanelOpen, change, hatch, heal, choose, setPanelOpen } = usePet({
+    paused: lessonNow,
+    sleeping: mood === "sleep" && !gameOn,
+    bedtime,
+    poops: poops.length,
+  });
 
   const capyRef = useRef<HTMLDivElement>(null);
   const swingRef = useRef<HTMLDivElement>(null);
@@ -269,8 +282,6 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const carryVel = useRef(0);
   const swing = useRef(0);
   const perch = useRef<Perch | null>(null);
-  /** Вклали спати з панелі: спить, поки не відновить енергію або поки не розбудять */
-  const bedtime = useRef(false);
 
   const animal = ANIMAL_BY_ID[animalId];
   const animalRef = useRef(animal);
@@ -654,6 +665,8 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
     const timer = setTimeout(() => {
       // До їжі, яку дали, тваринка йде, скільки б не знадобилося
       if (mood === "seek" && snackRef.current?.food) return;
+      // Дрімала сама, а тут її вклали: тепер спить, поки не відпочине
+      if (mood === "sleep" && bedtime.current) return;
 
       const given = mood === "tangerine" ? snackRef.current?.food : null;
       const reward = given ? { satiety: given.satiety, joy: given.joy } : MOOD_REWARD[mood as AutoMood];
@@ -664,6 +677,8 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       }
 
       const next = pickMood(mood, petRef.current);
+      // Втомлена засинає надовго, а не на кілька секунд
+      if (next === "sleep" && (petRef.current?.energy ?? 100) < TIRED_ENERGY) bedtime.current = true;
       // Щоразу нова думка в бульбашці, а якщо чогось бракує — саме про це
       if (next === "think") setThought(petNeed(petRef.current)?.emoji ?? THOUGHTS[Math.floor(Math.random() * THOUGHTS.length)]);
       switchMood(next);
@@ -682,6 +697,30 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
     }, LESSON_CHECK_MS);
     return () => clearInterval(timer);
   }, [mood, switchMood]);
+
+  // Кілька хвилин нікого немає поруч: втомлена тваринка лягає спати й спить, поки не відпочине
+  useEffect(() => {
+    if (egg || gameOn) return;
+    let lastInput = Date.now();
+    const onInput = () => {
+      lastInput = Date.now();
+    };
+    const inputs = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const type of inputs) window.addEventListener(type, onInput, { passive: true });
+
+    const timer = setInterval(() => {
+      const current = moodRef.current;
+      if (Date.now() - lastInput < IDLE_MS || BUSY_MOODS.has(current) || REWARDING_MOODS.has(current)) return;
+      if ((current === "sleep" && bedtime.current) || (petRef.current?.energy ?? 100) >= RESTED_ENERGY) return;
+      bedtime.current = true;
+      switchMood("sleep");
+    }, LESSON_CHECK_MS);
+
+    return () => {
+      for (const type of inputs) window.removeEventListener(type, onInput);
+      clearInterval(timer);
+    };
+  }, [egg, gameOn, switchMood]);
 
   // Сидить на уроці: тримається за кнопку під час прокрутки, набирається знань,
   // а на неточному уроці трохи посидить і зістрибне

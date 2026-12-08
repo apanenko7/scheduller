@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_ANIMAL, isAnimalId } from "../components/pet/animals";
 import { ILLNESS_IDS, IllnessId, isIllnessId } from "../components/pet/care";
 import { AnimalId } from "../components/pet/types";
@@ -48,8 +48,10 @@ const DECAY_PER_HOUR: Record<PetStat, number> = {
 };
 /** Кожна купка на екрані потроху знижує чистоту */
 const POOP_DIRT_PER_HOUR = 6;
-/** Уві сні енергія не падає, а відновлюється */
+/** Уві сні енергія не падає, а відновлюється. Сама подрімала або нікого немає поруч — повільно... */
 const SLEEP_ENERGY_PER_HOUR = 60;
+/** ...а вклали спати — швидко: з нуля до бадьорості приблизно за 12 хвилин */
+const BED_ENERGY_PER_HOUR = 480;
 /** За час, поки сторінка була закрита, віднімаємо не більше ніж за стільки годин... */
 const OFFLINE_MAX_HOURS = 6;
 /** ...і не нижче цього рівня: після вихідних тваринка сумна, але не «на нулі» */
@@ -82,17 +84,35 @@ const parsePet = (raw: unknown, now: number): PetState | null => {
   return { satiety, energy, joy, cleanliness, knowledge, bornAt, sick: isIllnessId(sick) ? sick : null, updatedAt };
 };
 
-/** Поки сторінку не відкривали, показники падали, але не нижче порогу */
+/**
+ * Поки сторінку не відкривали або комп'ютер спав, тваринка теж спала: енергія відновилася,
+ * а решта показників падала, але не нижче порогу
+ */
 const catchUp = (pet: PetState, now: number): PetState => {
   // Яйце не голодує і не брудниться
   if (pet.bornAt === null) return { ...pet, updatedAt: now };
   const next = { ...pet, updatedAt: now };
-  const hours = Math.min(OFFLINE_MAX_HOURS, Math.max(0, (now - pet.updatedAt) / 3_600_000));
+  const away = Math.max(0, (now - pet.updatedAt) / 3_600_000);
+  const hours = Math.min(OFFLINE_MAX_HOURS, away);
   for (const { key } of PET_STATS) {
+    if (key === "energy") continue;
     // Те, що вже нижче порогу, далі не опускаємо
     if (next[key] > OFFLINE_FLOOR) next[key] = Math.max(OFFLINE_FLOOR, next[key] - DECAY_PER_HOUR[key] * hours);
   }
+  next.energy = clampStat(next.energy + SLEEP_ENERGY_PER_HOUR * away);
   return next;
+};
+
+/** Збережений стан як є, без наздоганяння: так його бачить інша вкладка */
+const parseStore = (json: string | null): PetStore | null => {
+  const saved = JSON.parse(json ?? "null") as Partial<PetStore> | null;
+  if (!saved || !isAnimalId(saved.active)) return null;
+  const pets: PetStore["pets"] = {};
+  for (const [id, raw] of Object.entries(saved.pets ?? {})) {
+    const pet = isAnimalId(id) ? parsePet(raw, 0) : null;
+    if (pet && isAnimalId(id)) pets[id] = pet;
+  }
+  return { active: saved.active, pets, panelOpen: saved.panelOpen ?? null };
 };
 
 /**
@@ -106,15 +126,10 @@ const resume = (pet: PetState, now: number): PetState => {
 
 const loadStore = (now: number): PetStore => {
   try {
-    const saved = JSON.parse(localStorage.getItem(PETS_KEY) ?? "null") as Partial<PetStore> | null;
-    if (saved && isAnimalId(saved.active)) {
-      const pets: PetStore["pets"] = {};
-      for (const [id, raw] of Object.entries(saved.pets ?? {})) {
-        const pet = isAnimalId(id) ? parsePet(raw, now) : null;
-        if (pet && isAnimalId(id)) pets[id] = pet;
-      }
-      const active = pets[saved.active];
-      return { active: saved.active, pets: { ...pets, [saved.active]: active ? catchUp(active, now) : freshPet(now) }, panelOpen: saved.panelOpen ?? null };
+    const saved = parseStore(localStorage.getItem(PETS_KEY));
+    if (saved) {
+      const active = saved.pets[saved.active];
+      return { ...saved, pets: { ...saved.pets, [saved.active]: active ? catchUp(active, now) : freshPet(now) } };
     }
 
     // Перенос із часів, коли була лише капібара
@@ -150,17 +165,25 @@ interface UsePetOptions {
   /** Під час уроку показники не падають */
   paused: boolean;
   sleeping: boolean;
+  /** Вклали спати з панелі або заснула, поки нікого немає: енергія відновлюється швидко */
+  bedtime: RefObject<boolean>;
   poops: number;
 }
 
 /**
  * Стан тамагочі. Показники активної тваринки падають раз на 10 секунд і зберігаються
- * в localStorage, тож React перемальовується рідко
+ * в localStorage, тож React перемальовується рідко.
+ *
+ * Прихована вкладка не тікає: пропущений час зараховується як сон, коли вкладка знову видима.
+ * Кілька відкритих вкладок ділять один стан через подію storage, інакше стара вкладка
+ * затирала б прогрес свіжої
  */
-export function usePet({ paused, sleeping, poops }: UsePetOptions) {
+export function usePet({ paused, sleeping, bedtime, poops }: UsePetOptions) {
   // До монтування localStorage недоступний: на сервері стан порожній
   const [store, setStore] = useState<PetStore | null>(null);
   const options = useRef({ paused, sleeping, poops });
+  /** Останній стан, який уже лежить у localStorage: його не записуємо вдруге і не женемо по колу між вкладками */
+  const synced = useRef<string | null>(null);
 
   useEffect(() => {
     options.current = { paused, sleeping, poops };
@@ -179,12 +202,17 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
     // Відкладено на кадр, щоб не смикати рендер прямо в ефекті
     const frame = requestAnimationFrame(() => setStore(loadStore(Date.now())));
 
-    const tick = setInterval(() => {
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
       updateActive((current) => {
         const now = Date.now();
-        const hours = Math.min(TICK_MS * 3, now - current.updatedAt) / 3_600_000;
+        const elapsed = Math.max(0, now - current.updatedAt);
+        const live = Math.min(TICK_MS * 3, elapsed);
+        const hours = live / 3_600_000;
         const { paused: onLesson, sleeping: asleep, poops: poopCount } = options.current;
-        const next = { ...current, updatedAt: now };
+        // Довша перерва означає, що вкладка була прихована або комп'ютер спав: тваринка теж спала
+        const next = elapsed > live ? catchUp(current, now - live) : { ...current };
+        next.updatedAt = now;
 
         if (current.bornAt === null) return next;
         if (!onLesson) {
@@ -200,20 +228,48 @@ export function usePet({ paused, sleeping, poops }: UsePetOptions) {
             next.sick = ILLNESS_IDS[Math.floor(Math.random() * ILLNESS_IDS.length)];
           }
         }
-        if (asleep) next.energy = clampStat(current.energy + SLEEP_ENERGY_PER_HOUR * hours);
+        if (asleep) {
+          const rate = bedtime.current ? BED_ENERGY_PER_HOUR : SLEEP_ENERGY_PER_HOUR;
+          next.energy = clampStat((elapsed > live ? next.energy : current.energy) + rate * hours);
+        }
         return next;
       });
-    }, TICK_MS);
+    };
+    const timer = setInterval(tick, TICK_MS);
+    // Повернулися до вкладки: одразу зараховуємо час, поки її не було видно
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    // Інша вкладка зберегла свіжіший стан: беремо його як є
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== PETS_KEY || e.newValue === null) return;
+      try {
+        const next = parseStore(e.newValue);
+        if (!next) return;
+        synced.current = JSON.stringify(next);
+        setStore(next);
+      } catch {
+        // Зіпсований запис іншої вкладки ігноруємо: свій стан лишається
+      }
+    };
+    window.addEventListener("storage", onStorage);
 
     return () => {
       cancelAnimationFrame(frame);
-      clearInterval(tick);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("storage", onStorage);
     };
-  }, [updateActive]);
+  }, [updateActive, bedtime]);
 
   useEffect(() => {
     if (!store) return;
-    localStorage.setItem(PETS_KEY, JSON.stringify(store));
+    const json = JSON.stringify(store);
+    if (json === synced.current) return;
+    synced.current = json;
+    localStorage.setItem(PETS_KEY, json);
     localStorage.removeItem(LEGACY_KEY);
   }, [store]);
 
