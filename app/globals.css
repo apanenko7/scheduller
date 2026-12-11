@@ -581,3 +581,52 @@ body {
 .pet-flap {
   animation: pet-flap 0.22s ease-in-out infinite;
 }
+
+/* Пошук предметів: знайдена річ підстрибує й тане, хибна трясеться, підказка блимає.
+   Анімації на внутрішньому span: зовнішня кнопка тримає позицію й поворот у transform */
+@keyframes house-found {
+  0% { opacity: 1; transform: scale(1); }
+  35% { opacity: 1; transform: scale(1.6); filter: drop-shadow(0 0 6px #fde047); }
+  100% { opacity: 0; transform: scale(0.4); }
+}
+
+@keyframes house-miss {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-12%) rotate(-8deg); }
+  40% { transform: translateX(12%) rotate(8deg); }
+  60% { transform: translateX(-8%) rotate(-5deg); }
+  80% { transform: translateX(8%) rotate(5deg); }
+}
+
+@keyframes house-hint {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0 #fde047); }
+  50% { transform: scale(1.45); filter: drop-shadow(0 0 10px #fde047) drop-shadow(0 0 4px #fff); }
+}
+
+.house-found {
+  animation: house-found 0.6s ease-out forwards;
+}
+
+.house-miss {
+  animation: house-miss 0.4s ease-in-out;
+}
+
+.house-hint {
+  animation: house-hint 0.75s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .house-found {
+    animation: none;
+    opacity: 0;
+  }
+
+  .house-miss {
+    animation: none;
+  }
+
+  .house-hint {
+    animation: none;
+    filter: drop-shadow(0 0 8px #fde047) drop-shadow(0 0 4px #fff);
+  }
+}

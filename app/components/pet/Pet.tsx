@@ -10,8 +10,9 @@ import MedicineDialog from "./MedicineDialog";
 import PetPanel, { PetAction } from "./PetPanel";
 import PetPicker from "./PetPicker";
 import Yard from "./Yard";
+import HouseDialog from "./house/HouseDialog";
 import { FOODS, Food, ILLNESSES } from "./care";
-import { DECOR_BY_ID, DECOR_TRAY_ID, DecorKind, decorWidth, useDecor, useGround } from "./decor";
+import { DECOR_BY_ID, DECOR_TRAY_ID, DecorKind, PlacedDecor, decorWidth, useDecor, useGround } from "./decor";
 import { GROUND_H } from "./ground";
 import { ANIMAL_BY_ID } from "./animals";
 import { AnimalId, AnimalSpec } from "./types";
@@ -21,12 +22,17 @@ import { PetChange, PetState, petGrowth, petIsSad, petNeed, usePet } from "../..
 
 /** Настрої, які тваринка вибирає сама */
 type AutoMood = "walk" | "sleep" | "eat" | "chase" | "seek" | "tangerine" | "poop" | "bath" | "hop" | "butterfly" | "think" | "sneeze" | "stargaze";
-/** carried — у руці, fall — падає після того, як відпустили, study — сидить на уроці */
-type Mood = AutoMood | "carried" | "fall" | "study";
+/** carried — у руці, fall — падає після того, як відпустили, study — сидить на уроці,
+ *  visit — біжить до будиночка, inside — у будиночку */
+type Mood = AutoMood | "carried" | "fall" | "study" | "visit" | "inside";
 
 const FLOOR_GAP = 10;
 const PET_SPEED = 38;
 const PET_CHASE_SPEED = 135;
+/** До будиночка, куди покликали, біжить швидко: дитина чекає на інтер'єр */
+const HOME_SPEED = 240;
+/** Стільки тваринка «заходить у двері», перш ніж відкриється будиночок */
+const ENTER_MS = 450;
 /** Сумна тваринка плентається повільніше */
 const SAD_SPEED_FACTOR = 0.6;
 
@@ -144,7 +150,7 @@ const MOOD_REWARD: Partial<Record<AutoMood, PetChange>> = {
 };
 
 /** Під час цих настроїв тваринка зайнята, і догляд з панелі почекає */
-const BUSY_MOODS = new Set<Mood>(["carried", "fall", "study"]);
+const BUSY_MOODS = new Set<Mood>(["carried", "fall", "study", "visit", "inside"]);
 /** А під час цих вона не сумує на виду: зайнята приємним */
 const CHEERFUL_MOODS = new Set<Mood>(["bath", "eat", "tangerine", "hop", "chase", "study", "carried", "fall", "poop", "sleep"]);
 
@@ -239,6 +245,9 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const { ground, setGround } = useGround();
   const [gamesOpen, setGamesOpen] = useState(false);
   const [medicineOpen, setMedicineOpen] = useState(false);
+  const [houseOpen, setHouseOpen] = useState(false);
+  /** Будиночок у дворі, до якого тваринка йде або в якому сидить */
+  const [house, setHouse] = useState<DecorKind | null>(null);
 
   /** Вклали спати з панелі: спить, поки не відновить енергію або поки не розбудять */
   const bedtime = useRef(false);
@@ -282,6 +291,8 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
   const carryVel = useRef(0);
   const swing = useRef(0);
   const perch = useRef<Perch | null>(null);
+  /** Центр дверей будиночка, до якого тваринка біжить, у пікселях */
+  const homeX = useRef<number | null>(null);
 
   const animal = ANIMAL_BY_ID[animalId];
   const animalRef = useRef(animal);
@@ -600,6 +611,18 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
               capyDir.current = dx > 0 ? 1 : -1;
               capy.x += capyDir.current * Math.min(Math.abs(dx), PET_CHASE_SPEED * delta);
             }
+          } else if (current === "visit" && homeX.current !== null) {
+            // Стає посередині будиночка, наче біля дверей, і заходить
+            const target = clamp(homeX.current - PET_W / 2, 0, maxX);
+            const dx = target - capy.x;
+            if (Math.abs(dx) > 2) {
+              capyDir.current = dx > 0 ? 1 : -1;
+              capy.x += capyDir.current * Math.min(Math.abs(dx), HOME_SPEED * delta);
+            } else {
+              capy.x = target;
+              moodRef.current = "inside";
+              setMood("inside");
+            }
           } else if (current === "seek" && snackRef.current !== null) {
             // Підходить так, щоб їжа опинилася під ротом, а не під животом.
             // До їжі, яку дали, біжить, а не плентається
@@ -721,6 +744,13 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       clearInterval(timer);
     };
   }, [egg, gameOn, switchMood]);
+
+  // Зайшла у двері: будиночок відкривається, коли тваринка зникла
+  useEffect(() => {
+    if (mood !== "inside") return;
+    const timer = setTimeout(() => setHouseOpen(true), reduceMotion ? 0 : ENTER_MS);
+    return () => clearTimeout(timer);
+  }, [mood, reduceMotion]);
 
   // Сидить на уроці: тримається за кнопку під час прокрутки, набирається знань,
   // а на неточному уроці трохи посидить і зістрибне
@@ -1042,6 +1072,37 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
     requestAnimationFrame(() => document.querySelector<HTMLElement>('#pet-panel button[aria-label="Двір"]')?.focus());
   }, []);
 
+  /** Клік по будиночку у дворі: тваринка біжить до нього й заходить, а тоді відкривається інтер'єр */
+  const visitHouse = (item: PlacedDecor) => {
+    if (gameOn || egg || moodRef.current === "carried" || moodRef.current === "inside") return;
+    const kind = DECOR_BY_ID[item.kind];
+    const width = decorWidth(kind);
+    homeX.current = (window.innerWidth - width) * item.x + width / 2;
+    setHouse(kind);
+    perch.current = null;
+    setPerchInfo(null);
+    bedtime.current = false;
+    snackRef.current = null;
+    setSnack(null);
+    setFeedOpen(false);
+    // З парти чи з повітря — одразу на підлогу
+    capyPos.current.y = floorY();
+    if (reduceMotion) {
+      capyPos.current.x = clamp(homeX.current - PET_W / 2, 0, Math.max(0, window.innerWidth - PET_W));
+      paintCapy();
+      switchMood("inside");
+      return;
+    }
+    switchMood("visit");
+  };
+
+  /** Будиночок закрили: тваринка виходить з дверей */
+  const leaveHouse = useCallback(() => {
+    setHouseOpen(false);
+    homeX.current = null;
+    if (moodRef.current === "inside") switchMood("walk");
+  }, [switchMood]);
+
   /** М'ячик: побігати за курсором або пострибати */
   const playBall = () => {
     if (gameOn || BUSY_MOODS.has(moodRef.current)) return;
@@ -1105,7 +1166,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
 
   const handled = BUSY_MOODS.has(mood);
   const asleep = !gameOn && !handled && (reduceMotion || mood === "sleep");
-  const stepping = gameOn || (!asleep && (mood === "walk" || mood === "chase" || mood === "seek"));
+  const stepping = gameOn || (!asleep && (mood === "walk" || mood === "chase" || mood === "seek" || mood === "visit"));
   const calm = !gameOn && !asleep;
   const sick = pet?.sick ?? null;
   const sad = calm && (petIsSad(pet) || !!sick) && !CHEERFUL_MOODS.has(mood);
@@ -1117,8 +1178,10 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       <div
         ref={capyRef}
         aria-hidden="true"
-        className={`fixed left-0 top-0 z-40 pointer-events-none will-change-transform transition-opacity ${ready && !egg ? "opacity-100" : "opacity-0"}`}
+        className={`fixed left-0 top-0 z-40 pointer-events-none will-change-transform transition-opacity duration-300 ${ready && !egg && mood !== "inside" ? "opacity-100" : "opacity-0"}`}
       >
+        {/* Заходить у будиночок: зменшується до дверей і зникає, а виходячи — виростає назад */}
+        <div className="transition-transform duration-300" style={mood === "inside" ? { transform: "scale(0.35)", transformOrigin: FEET_ORIGIN } : undefined}>
         {/* Гойдання в руці: точка обертання — загривок. Позиція на capyRef, тож transform тут вільний */}
         <div
           ref={swingRef}
@@ -1135,7 +1198,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
                 <PetSprite
                   animal={animal}
                   stepping={stepping}
-                  fast={gameOn || mood === "chase" || (mood === "seek" && !!snack?.food)}
+                  fast={gameOn || mood === "chase" || mood === "visit" || (mood === "seek" && !!snack?.food)}
                   asleep={asleep}
                   chewing={calm && (mood === "eat" || mood === "tangerine")}
                   grass={calm && mood === "eat"}
@@ -1157,6 +1220,7 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
               </div>
             </div>
           </div>
+        </div>
         </div>
 
         {/* Підказки над тваринкою не розвертаються разом з нею, тому вони поза capyFaceRef.
@@ -1207,7 +1271,15 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
       <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-0 z-10" style={{ height: GROUND_H, background: ground?.background }} />
 
       {/* Двір: за тваринкою, а поки відкритий лоток — над нею, щоб прикраси можна було тягнути */}
-      <Yard items={decor.items} editing={decorOpen && !gameOn && !egg} floor={FLOOR_GAP + PET_H - PET_FEET_Y} onMove={decor.move} onRemove={decor.remove} />
+      <Yard
+        items={decor.items}
+        editing={decorOpen && !gameOn && !egg}
+        floor={FLOOR_GAP + PET_H - PET_FEET_Y}
+        onMove={decor.move}
+        onRemove={decor.remove}
+        canVisit={ready && !gameOn && !egg}
+        onVisit={visitHouse}
+      />
 
       {/* Яйце — справжня кнопка: його можна розбити й з клавіатури */}
       {egg && ready && (
@@ -1338,6 +1410,14 @@ export default function Pet({ scheduleData }: { scheduleData: DaySchedule[] }) {
         }}
         onBall={playBall}
         onReward={change}
+      />
+      <HouseDialog
+        open={houseOpen}
+        house={house}
+        pet={{ animal, growth, size, sad: !!sick || petIsSad(pet), still: reduceMotion }}
+        lessonNow={lessonNow}
+        onReward={change}
+        onClose={leaveHouse}
       />
       <MedicineDialog open={medicineOpen} sick={sick} petName={animal.name} onHeal={handleHeal} onClose={() => setMedicineOpen(false)} />
       <PetPicker open={pickerOpen} active={animalId} pets={pets} onChoose={handleChoose} onClose={() => setPickerOpen(false)} />

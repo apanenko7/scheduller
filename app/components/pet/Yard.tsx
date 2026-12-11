@@ -13,6 +13,9 @@ interface YardProps {
   floor: number;
   onMove: (id: number, x: number) => void;
   onRemove: (id: number) => void;
+  /** Можна зайти в будиночок: не гра і не яйце */
+  canVisit: boolean;
+  onVisit: (item: PlacedDecor) => void;
 }
 
 /** Крок стрілками з клавіатури: частка ширини екрана */
@@ -20,24 +23,43 @@ const KEY_STEP = 0.03;
 
 /**
  * Будиночки, рослини й іграшки на підлозі. Стоять за тваринкою і не заважають клікати розклад.
- * Поки відкритий лоток, їх можна тягнути, посувати стрілками, а Delete прибирає
+ * Будиночки — кнопки: тваринка йде до них і заходить усередину.
+ * Поки відкритий лоток, прикраси можна тягнути, посувати стрілками, а Delete прибирає
  */
-export default function Yard({ items, editing, floor, onMove, onRemove }: YardProps) {
+export default function Yard({ items, editing, floor, onMove, onRemove, canVisit, onVisit }: YardProps) {
   const [dragging, setDragging] = useState<{ id: number; x: number } | null>(null);
 
   if (items.length === 0) return null;
 
   return (
-    <div aria-hidden={!editing} className={`pointer-events-none fixed inset-x-0 bottom-0 ${editing ? "z-[45]" : "z-20"}`}>
+    <div className={`pointer-events-none fixed inset-x-0 bottom-0 ${editing ? "z-[45]" : "z-20"}`}>
       {items.map((item) => {
         const kind = DECOR_BY_ID[item.kind];
         const width = decorWidth(kind);
         const x = dragging?.id === item.id ? dragging.x : item.x;
         const style = { left: `calc((100% - ${width}px) * ${x})`, bottom: floor, width, fontSize: kind.size };
 
+        if (!editing && canVisit && kind.category === "houses") {
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onVisit(item)}
+              aria-label={`${kind.name}: зайти всередину`}
+              title="Зайти всередину"
+              className={`pointer-events-auto absolute cursor-pointer select-none rounded-lg text-center leading-none ${FOCUS}`}
+              style={style}
+            >
+              <span aria-hidden="true" className="block transition-transform hover:scale-110">
+                {kind.emoji}
+              </span>
+            </button>
+          );
+        }
+
         if (!editing) {
           return (
-            <span key={item.id} className="absolute select-none text-center leading-none" style={style}>
+            <span key={item.id} aria-hidden="true" className="absolute select-none text-center leading-none" style={style}>
               {kind.emoji}
             </span>
           );

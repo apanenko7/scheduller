@@ -21,6 +21,7 @@ interface PetDialogProps {
 export default function PetDialog({ open, title, onClose, children, width = "w-[min(92vw,760px)]" }: PetDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const pressedOutside = useRef(false);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -33,9 +34,13 @@ export default function PetDialog({ open, title, onClose, children, width = "w-[
     <dialog
       ref={ref}
       onClose={onClose}
-      // Клік по затемненню навколо вікна теж закриває
+      // Клік по затемненню навколо вікна теж закриває. Лише якщо й натиснули там:
+      // перетягнуту річ, відпущену за вікном, браузер теж рахує кліком по dialog
+      onPointerDown={(event) => {
+        pressedOutside.current = event.target === ref.current;
+      }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (event.target === ref.current && pressedOutside.current) onClose();
       }}
       aria-labelledby={titleId}
       className={`m-auto max-h-[90dvh] ${width} rounded-2xl bg-[#141a36] p-0 text-white shadow-2xl backdrop:bg-black/60`}
